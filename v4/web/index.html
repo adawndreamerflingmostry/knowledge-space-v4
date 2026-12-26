@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knowledge Space v4 · Phase 3+4+5A+5B+5C+5D+5E</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark">KS</span>
+      <div>
+        <div class="brand-title">Knowledge Space <span class="brand-ver">v4 · Phase 3+4+5A+5B+5C+5D+5E</span></div>
+        <div class="brand-sub">独立知识库 · OneNote 可选只读连接器 · 2D 导图 + 3D 空间 + 研究截面 + 3D 直接编辑 + PDF 离线阅读/内容索引/缩略图 + 关系过滤/路径探索 + 过程可视化/大图性能模式 + 多 SpatialMap 空间切换/管理</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="view-toggle" role="group" aria-label="视图切换">
+        <button id="btnView2D" class="btn small view-btn active" title="2D 思维导图">2D 导图</button>
+        <button id="btnView3D" class="btn small view-btn" title="3D 空间（SpatialMap）">3D 空间</button>
+      </div>
+      <span class="sep"></span>
+      <span id="saveStatus" class="status-pill">加载中…</span>
+      <span id="readonlyBadge" class="readonly-badge" hidden>只读模式</span>
+      <button id="btnNewRoot" class="btn primary only-2d" title="新建顶层节点">+ 新建根节点</button>
+      <button id="btnNewChild" class="btn only-2d" title="为选中节点新建子节点">+ 子节点</button>
+      <button id="btnNewSibling" class="btn only-2d" title="为选中节点新建同级节点">+ 同级</button>
+      <span class="sep only-2d"></span>
+      <button id="btnUndo" class="btn" title="撤销 (Ctrl+Z)">撤销</button>
+      <button id="btnRedo" class="btn" title="重做 (Ctrl+Y)">重做</button>
+      <button id="btnSave" class="btn save" title="保存 (Ctrl+S)">保存</button>
+      <button id="btnFit" class="btn" title="适应视图（2D / 3D 各自适应）">适应视图</button>
+      <button id="btnReload" class="btn" title="从服务器重新加载">重新加载</button>
+      <span class="sep"></span>
+      <button id="btnHidden" class="btn" title="查看并恢复隐藏节点">隐藏节点</button>
+      <button id="btnResources" class="btn" title="资源库">资源库</button>
+      <button id="btnOneNote" class="btn" title="OneNote（可选只读连接器）">OneNote（可选）</button>
+      <button id="btnProcesses" class="btn" title="过程（Processes）：输入/输出端口、类型、状态">过程</button>
+      <span id="perfBadge" class="perf-badge" hidden title="大图性能模式（仅视图状态，不写数据）"></span>
+      <button id="btnHelp" class="btn" title="说明">说明</button>
+    </div>
+  </header>
+
+  <div id="banners">
+    <div id="readonlyBanner" class="banner warn" hidden>只读模式：编辑、保存、复制到托管、清理、重新定位、3D 位置编辑/锁定、研究截面编辑/关联/删除与布局应用已禁用；2D/3D 浏览、Section Workspace 浏览、布局预览与 sectionImpact 查看、资源预览/打开/文件状态检查仍可用（URL 带 <code>?readonly=1</code> 或服务以 <code>--readonly</code> 启动）。</div>
+    <div id="conflictBanner" class="banner error" hidden>
+      <span id="conflictText">保存冲突：数据已在别处更新。</span>
+      <button id="btnConflictReload" class="btn small">重新加载服务器数据</button>
+    </div>
+    <div id="loadErrorBanner" class="banner error" hidden>
+      <span id="loadErrorText">加载失败</span>
+      <button id="btnLoadRetry" class="btn small">重试</button>
+    </div>
+  </div>
+
+  <main id="workspace">
+    <section id="canvasWrap" tabindex="0" aria-label="2D 思维导图画布">
+      <div id="canvasInner">
+        <svg id="edges" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="nodesLayer"></div>
+        <div id="processLayer"></div>
+      </div>
+      <div id="emptyState" hidden>
+        <div class="empty-card">
+          <div class="empty-title">空白知识库</div>
+          <p>v4 从空白开始，不导入旧数据，也不需要 OneNote。</p>
+          <button id="btnEmptyNewRoot" class="btn primary">+ 新建第一个根节点</button>
+        </div>
+      </div>
+      <div id="canvasHint">
+        左键拖动节点自由摆放 / 拖到另一节点上可改父级 · 拖动空白平移 · 滚轮缩放 · 右键节点打开菜单 · Ctrl+S 保存
+      </div>
+      <div id="contextMenu" class="context-menu" hidden>
+        <button data-cm="child">新建子节点</button>
+        <button data-cm="sibling">新建同级节点</button>
+        <button data-cm="resource">添加资源…</button>
+        <button data-cm="hide">在 2D 视图中隐藏</button>
+        <button data-cm="delete" class="danger">删除节点…</button>
+      </div>
+    </section>
+
+    <section id="spatialWrap" hidden aria-label="3D 空间视图">
+      <canvas id="scene3d"></canvas>
+      <div id="labels3d"></div>
+      <div id="webglFallback" hidden></div>
+      <div id="sp3MapEmpty" class="sp3-map-empty" hidden>
+        <div class="sp3-map-empty-title">当前空间为空</div>
+        <div id="sp3MapEmptyText" class="sp3-map-empty-text"></div>
+        <div class="sp3-map-empty-actions">
+          <button id="btnMapEmptyInit" class="btn small primary">初始化当前空间布局</button>
+          <button id="btnMapEmptySwitch" class="btn small">切换到其它空间</button>
+        </div>
+        <div class="muted">切换空间只改变视图，不写数据；初始化只给当前空间的未放置节点分配 3D 位置，需显式保存。</div>
+      </div>
+      <div id="sp3QuickMapBar" class="sp3-quick-map" aria-label="快捷切换空间">
+        <span class="sp3-quick-map-tag">空间</span>
+        <select id="sp3QuickMap" aria-label="快捷切换当前 SpatialMap"></select>
+        <button id="btnQuickMapManage" class="btn small" title="滚动侧栏到「空间管理」">管理</button>
+      </div>
+      <div id="editToolbar" class="edit-toolbar" hidden aria-label="3D 编辑工具栏">
+        <div class="edit-tool-row">
+          <span class="edit-tool-tag">3D 工具</span>
+          <button class="btn small edit-tool-btn active" data-edit-tool="browse" title="浏览 (V)">浏览</button>
+          <button class="btn small edit-tool-btn" data-edit-tool="move-node" title="移动节点 (M)">移动节点</button>
+          <button class="btn small edit-tool-btn" data-edit-tool="move-section" title="移动截面 (S)">移动截面</button>
+          <button class="btn small edit-tool-btn" data-edit-tool="rotate-section" title="旋转截面 (E)">旋转截面</button>
+        </div>
+        <div class="edit-tool-row">
+          <label class="edit-ctl">约束
+            <select id="editConstraint" aria-label="拖动约束平面">
+              <option value="xy">XY 地面（保持 Z）</option>
+              <option value="view">视图/屏幕平面</option>
+              <option value="xz">XZ 垂直（保持 Y）</option>
+              <option value="yz">YZ 垂直（保持 X）</option>
+              <option value="normal">沿法向（仅移动截面）</option>
+            </select>
+          </label>
+          <label class="edit-ctl">吸附
+            <select id="editSnap" aria-label="吸附步长">
+              <option value="0.25">0.25</option>
+              <option value="0.5">0.5</option>
+              <option value="1">1</option>
+              <option value="0">关</option>
+            </select>
+          </label>
+          <label class="edit-ctl">角度
+            <select id="editAngleSnap" aria-label="角度吸附">
+              <option value="15">15°</option>
+              <option value="45">45°</option>
+              <option value="0">关</option>
+            </select>
+          </label>
+          <button id="btnEditLock" class="btn small" title="锁定/解锁选中节点（进撤销）">锁定</button>
+          <button id="btnEditFocus" class="btn small" title="聚焦选中节点/截面 (F)">聚焦</button>
+        </div>
+      </div>
+      <div id="editHud" class="edit-hud" hidden aria-live="polite">
+        <div id="editHudMain" class="edit-hud-main"></div>
+        <div id="editHudSel" class="edit-hud-sel"></div>
+        <div id="editHudHint" class="edit-hud-hint"></div>
+        <div id="editHudLive" class="edit-hud-live" hidden></div>
+        <div id="editHudHover" class="edit-hud-hover" hidden></div>
+      </div>
+      <div id="spatialLegend" class="spatial-legend">
+        <span><i class="axis-dot x"></i>X 水平</span>
+        <span><i class="axis-dot y"></i>Y 深度</span>
+        <span><i class="axis-dot z"></i>Z 垂直</span>
+        <span class="legend-sep">·</span>
+        <span>浏览：左键拖空白旋转 · 右键/Shift 拖动平移 · 滚轮缩放 · 点击节点/平面选中 · 双击标签聚焦 · 编辑工具：V 浏览 / M 移动节点 / S 移动截面 / E 旋转截面 / F 聚焦 / Esc 取消</span>
+      </div>
+    </section>
+
+    <section id="workspaceWrap" hidden aria-label="Section Workspace 截面二维投影工作区">
+      <div class="ws-head">
+        <button id="btnWsBack" class="btn small">← 返回</button>
+        <div class="ws-title">Section Workspace <span class="muted">· 截面二维投影（只读；不改 3D 坐标 / 2D 导图）</span></div>
+        <div class="ws-controls">
+          <label class="ws-ctl">截面 <select id="wsSectionSelect" aria-label="当前截面"></select></label>
+          <label class="ws-ctl"><input type="checkbox" id="wsHideHidden"> 隐藏 2D 隐藏成员</label>
+          <label class="ws-ctl"><input type="checkbox" id="wsIncludeStructure"> 结构/父子边</label>
+          <label class="ws-ctl">邻域 <select id="wsDepth" aria-label="邻域深度"><option value="1">1 跳</option><option value="2">2 跳</option><option value="all">全部</option></select></label>
+          <input id="wsSearch" type="search" placeholder="搜索并定位成员…" autocomplete="off">
+          <button id="btnWsSearch" class="btn small">定位</button>
+          <button id="btnWsFit" class="btn small">适应视图</button>
+        </div>
+      </div>
+      <div class="ws-body">
+        <div class="ws-canvas-wrap" id="wsCanvasWrap">
+          <canvas id="wsCanvas"></canvas>
+          <div id="wsEmpty" class="ws-empty" hidden></div>
+          <div class="ws-legend">
+            <span><i class="ws-ico geo"></i>几何成员（投影到平面）</span>
+            <span><i class="ws-ico pinned"></i>关联成员 / pinned 投影（虚线菱形；不改 3D 坐标）</span>
+            <span><i class="ws-ico inter-geo"></i>几何交点（≥2 几何截面）</span>
+            <span><i class="ws-ico inter-assoc"></i>关联交点（非几何共同 + pinned）</span>
+            <span><i class="ws-ico port"></i>截面外关系端口（非截面内连线）</span>
+            <span>拖动平移 · 滚轮缩放 · 点击节点同步选中/邻域 · 点击端口查看目标</span>
+          </div>
+        </div>
+        <aside class="ws-side">
+          <div class="ws-side-block">
+            <div class="subblock-title">截面信息</div>
+            <div id="wsStats" class="muted"></div>
+          </div>
+          <div class="ws-side-block">
+            <div class="subblock-title">截面外关系端口</div>
+            <div id="wsPortInfo" class="muted">点击成员节点旁的端口查看外部关系目标；可在 3D 中定位目标。</div>
+          </div>
+          <div class="ws-side-block">
+            <div class="subblock-title">未放置的关联成员 <span id="wsUnplacedCount" class="count"></span></div>
+            <div id="wsUnplacedList" class="item-list"></div>
+          </div>
+          <div class="ws-side-block">
+            <div class="subblock-title">可见性规则</div>
+            <div id="wsRule" class="muted"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <aside id="sidebar">
+      <section class="panel">
+        <div class="panel-title">搜索</div>
+        <input id="searchInput" type="search" placeholder="搜索节点 / 资源标题 / 已索引内容…" autocomplete="off">
+        <div id="searchResults" class="search-results"></div>
+      </section>
+
+      <section class="panel" id="indexPanel">
+        <div class="panel-title">内容索引 · 本地全文搜索</div>
+        <div id="indexStats" class="index-stats muted">尚未加载</div>
+        <div class="index-progress" id="indexProgress" hidden>
+          <div class="index-progress-bar"><div id="indexProgressFill" class="index-progress-fill"></div></div>
+          <div id="indexProgressText" class="muted"></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnIndexUpdate" class="btn small primary" title="仅更新新增 / 变化 / 缺失的资源">更新索引</button>
+          <button id="btnIndexRebuild" class="btn small" title="重建全部可索引资源">重建索引</button>
+          <button id="btnIndexCancel" class="btn small" hidden>取消</button>
+          <button id="btnIndexClear" class="btn small danger" title="删除内容索引缓存（不删除资源/文件）">清空索引</button>
+        </div>
+        <div class="muted index-note">索引为本地缓存（<code>data/v4/index/</code>），独立于 knowledge.json，仅点击按钮时写入；PDF 只抽取已有文本层（无 OCR）。只读模式下可搜索已有索引，但不能更新/清空。</div>
+        <div id="indexErrors" class="index-errors"></div>
+      </section>
+      <section class="panel only-3d" id="spatialPanel">
+        <div class="panel-title">3D 空间 · SpatialMap</div>
+        <div id="sp3Stats" class="sp3-stats"></div>
+        <div class="subblock">
+          <div class="subblock-title">显示过滤 <span class="count">只影响 3D 视图，不写数据</span></div>
+          <div class="sp3-checks">
+            <label class="check"><input type="checkbox" id="sp3ShowHidden"> 显示隐藏节点（默认遵循 2D hiddenNodeIds）</label>
+            <label class="check"><input type="checkbox" id="sp3ShowStructure" checked> 结构/父子层（mapParentId，独立样式）</label>
+            <label class="check"><input type="checkbox" id="sp3ShowRelations" checked> 逻辑关系层</label>
+            <label class="check"><input type="checkbox" id="sp3ShowSections" checked> 研究截面平面 / 成员标记 / pinned 投影（只影响 3D 视图）</label>
+            <label class="check"><input type="checkbox" id="sp3Labels" checked> 节点/关系/截面标签（自动避让）</label>
+            <label class="check"><input type="checkbox" id="sp3ShowProcesses" checked> 过程层（只读标记 / 输入输出连线；不参与关系过滤/布局）</label>
+          </div>
+          <div class="field">
+            <label for="sp3Depth">选中节点邻域高亮深度</label>
+            <select id="sp3Depth">
+              <option value="1">1 跳</option>
+              <option value="2">2 跳</option>
+              <option value="all">全部</option>
+            </select>
+          </div>
+          <div class="sp3-reltypes" id="sp3RelTypes" aria-label="逻辑关系类型过滤"></div>
+        </div>
+        <div class="subblock" id="sectionPanelBlock">
+          <div class="subblock-title">研究截面（Research Sections） <button id="btnSecNew" class="btn tiny primary">+ 新建截面</button></div>
+          <div id="sectionList" class="section-list"></div>
+          <div class="muted sp3-note">截面是 3D 空间中的几何平面：几何成员 = 已放置且 |d| ≤ thickness/2；pinned 仅人工关联、投影显示、不改 3D 坐标、不会自动升级为几何成员。修改/移动截面不移动任何节点；删除截面不影响节点/位置/关系。点击 3D 平面或列表可聚焦 / 进入 Section Workspace。</div>
+        </div>
+        <div class="subblock">
+          <div class="subblock-title">布局引擎 <span class="count" id="sp3AlgoVer"></span></div>
+          <div class="row2">
+            <div class="field">
+              <label for="sp3Seed">随机种子 seed</label>
+              <input id="sp3Seed" type="number" value="42" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="sp3LocalHops">局部优化邻域</label>
+              <select id="sp3LocalHops">
+                <option value="1">ego 1 跳</option>
+                <option value="2">ego 2 跳</option>
+              </select>
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="sp3IncludeManual"> 允许优化移动 manual 节点（显式；locked 永不移动）</label>
+          <div class="btn-row">
+            <button id="btnSp3Init" class="btn small">初始化布局（仅未放置）</button>
+            <button id="btnSp3LocalPreview" class="btn small">局部优化预览…</button>
+            <button id="btnSp3GlobalPreview" class="btn small primary">全局优化预览…</button>
+          </div>
+          <div class="muted sp3-note">初始化只给缺失/unplaced 节点分配位置，不移动任何已有坐标。局部/全局优化必须先预览再确认；只改 3D 位置，不改 2D 导图/节点/关系/结构/资源。只读模式可浏览与预览，不能应用/编辑/保存。</div>
+        </div>
+        <div class="subblock">
+          <div class="subblock-title">未放置节点 <span class="count" id="sp3UnplacedCount"></span></div>
+          <div id="sp3Unplaced" class="item-list"></div>
+        </div>
+        <div class="subblock">
+          <div class="subblock-title">选中节点 · 3D 位置 <span class="count" id="sp3SelId"></span></div>
+          <div id="sp3SelectedEmpty" class="muted">未选中节点。在 3D 场景、未放置列表或搜索结果中选择节点。</div>
+          <div id="sp3SelectedBox" hidden>
+            <div id="sp3PosMeta" class="muted sp3-meta"></div>
+            <div class="row3">
+              <div class="field"><label for="sp3X">X（水平）</label><input id="sp3X" type="number" step="0.1"></div>
+              <div class="field"><label for="sp3Y">Y（深度）</label><input id="sp3Y" type="number" step="0.1"></div>
+              <div class="field"><label for="sp3Z">Z（垂直）</label><input id="sp3Z" type="number" step="0.1"></div>
+            </div>
+            <div class="btn-row">
+              <button id="btnSp3Apply" class="btn small primary">应用位置（manual）</button>
+              <button id="btnSp3Lock" class="btn small">锁定</button>
+              <button id="btnSp3ModeAuto" class="btn small">改为 auto</button>
+            </div>
+            <div class="muted sp3-note">默认浏览模式不修改坐标；在此显式输入并应用会把坐标来源设为 manual（自动布局默认不动 manual）。锁定后不可编辑，需先解锁；未放置节点不能锁定。修改进入撤销栈，需显式保存。</div>
+            <div class="subblock">
+              <div class="subblock-title">所属研究截面（几何 / 关联 / 交点）</div>
+              <div id="sp3NodeSections" class="item-list"><div class="muted">未选中节点。</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="subblock" id="mapBlock">
+          <div class="subblock-title">空间管理（多 SpatialMap） <span class="count" id="mapActiveCount"></span></div>
+          <div class="row2">
+            <div class="field">
+              <label for="mapSelect">当前空间（active，仅视图状态）</label>
+              <select id="mapSelect" aria-label="当前 SpatialMap"></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <div class="btn-row map-btn-row">
+                <button id="btnMapNew" class="btn small" title="新建空白空间（不复制坐标）">新建</button>
+                <button id="btnMapRename" class="btn small" title="重命名当前空间">重命名</button>
+                <button id="btnMapDuplicate" class="btn small" title="复制当前空间（坐标/相机/截面独立副本）">复制当前</button>
+                <button id="btnMapDelete" class="btn small danger" title="删除当前空间（同时删除其绑定截面；不能删最后一个）">删除</button>
+              </div>
+            </div>
+          </div>
+          <div id="mapSummary" class="muted map-summary"></div>
+          <div id="mapList" class="map-list"></div>
+          <div class="muted sp3-note">切换只改变当前视图（不写 knowledge、不标脏）；每个空间有独立 <code>nodePositions</code>、<code>camera</code> 与绑定 <code>researchSections</code>（顶层 <code>mapId</code>）。2D 导图/节点/关系/过程全局共享，不随空间切换改变；新建空间默认空白，需「初始化布局」。删除空间会一并删除其截面（可撤销），不能删除最后一个空间。提示：3D 视图左上方（工具栏下方）有快捷切换下拉；完整管理在侧栏本区块。</div>
+        </div>
+      </section>
+
+      <section class="panel" id="detailPanel">
+        <div class="panel-title">节点详情</div>
+        <div id="detailEmpty" class="muted">未选中节点。点击画布中的节点，或新建一个节点。</div>
+        <div id="detailBody" hidden>
+          <div class="field">
+            <label for="nodeTitle">标题</label>
+            <input id="nodeTitle" type="text" maxlength="200">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="nodeType">类型</label>
+              <select id="nodeType"></select>
+            </div>
+            <div class="field">
+              <label for="nodeContentFormat">内容格式</label>
+              <select id="nodeContentFormat">
+                <option value="markdown">markdown</option>
+                <option value="plain">plain</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="nodeContent">内容</label>
+            <textarea id="nodeContent" rows="4" placeholder="节点正文 / 摘要…"></textarea>
+          </div>
+          <div class="meta-line"><span class="muted">ID</span> <code id="nodeIdText"></code></div>
+
+          <div class="subblock">
+            <div class="subblock-title">导图父子</div>
+            <div class="field">
+              <label for="parentSelect">父节点</label>
+              <select id="parentSelect"></select>
+            </div>
+            <div class="btn-row">
+              <button id="btnMoveUp" class="btn small">上移</button>
+              <button id="btnMoveDown" class="btn small">下移</button>
+              <button id="btnAddChild" class="btn small">+ 子节点</button>
+              <button id="btnAddSibling" class="btn small">+ 同级</button>
+            </div>
+          </div>
+
+          <div class="subblock">
+            <div class="subblock-title">显示</div>
+            <div class="palette" id="palette" aria-label="节点颜色"></div>
+            <div class="btn-row">
+              <button id="btnColorReset" class="btn small">默认颜色</button>
+              <button id="btnEmphasis" class="btn small">重点：关</button>
+              <button id="btnHideNode" class="btn small">隐藏节点</button>
+            </div>
+          </div>
+
+          <div class="subblock">
+            <div class="subblock-title">逻辑关系 <span class="count" id="relationCount"></span></div>
+            <div id="nodeRelations" class="item-list"></div>
+            <div class="mini-form">
+              <div class="mini-form-title">添加关系（当前节点 → 目标）</div>
+              <div class="row2">
+                <select id="relTo" aria-label="目标节点"></select>
+                <select id="relType" aria-label="关系类型"></select>
+              </div>
+              <input id="relLabel" type="text" placeholder="标签（可选）" maxlength="80">
+              <input id="relNote" type="text" placeholder="备注（可选）" maxlength="200">
+              <button id="btnAddRelation" class="btn small primary">添加关系</button>
+            </div>
+          </div>
+
+          <div class="subblock">
+            <div class="subblock-title">资源关联 <span class="count" id="linkCount"></span></div>
+            <div id="nodeLinks" class="item-list"></div>
+            <div class="mini-form">
+              <div class="mini-form-title">关联已有资源</div>
+              <select id="linkResourceSelect" aria-label="已有资源"></select>
+              <div class="row2">
+                <select id="linkRoleSelect" aria-label="角色"></select>
+                <label class="check"><input id="linkPrimary" type="checkbox"> 设为主资源</label>
+              </div>
+              <button id="btnLinkExisting" class="btn small">关联已有资源</button>
+              <button id="btnNewResource" class="btn small primary">+ 新建资源并关联</button>
+            </div>
+          </div>
+
+          <div class="btn-row danger-row">
+            <button id="btnDeleteNode" class="btn small danger">删除节点…</button>
+          </div>
+        </div>
+      </section>
+
+
+      <section class="panel" id="relationFilterPanel">
+        <div class="panel-title">关系过滤 <span class="count">2D / 3D 共用 · 仅视图状态</span></div>
+        <div id="relFilterStatus" class="rel-filter-status muted"></div>
+        <div class="sp3-reltypes" id="relFilterTypes" aria-label="关系类型过滤（2D / 3D 共用）"></div>
+        <div id="relFilterLayersWrap" class="rel-filter-layers" hidden>
+          <div class="subblock-title">layer 过滤</div>
+          <div class="sp3-checks" id="relFilterLayers"></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnRelFilterAll" class="btn small">全选</button>
+          <button id="btnRelFilterNone" class="btn small">全不选</button>
+          <button id="btnRelFilterDefault" class="btn small">默认全部</button>
+        </div>
+        <label class="check rel-filter-show"><input type="checkbox" id="relFilterShowLogical" checked> 显示逻辑关系层（2D / 3D 共用）</label>
+        <div class="muted sp3-note">只影响显示 / 高亮 / 路径计算，不写 knowledge、不进撤销、不标脏；只读可用。2D 导图父子线属于结构层，不受类型过滤影响。修改过滤会清除当前路径高亮。</div>
+      </section>
+
+      <section class="panel" id="pathPanel">
+        <div class="panel-title">路径探索 <span class="count">只读查看 · 不写数据</span></div>
+        <div class="row2">
+          <div class="field"><label for="pathStart">起点</label><select id="pathStart" aria-label="路径起点"></select></div>
+          <div class="field"><label for="pathEnd">终点</label><select id="pathEnd" aria-label="路径终点"></select></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnPathStartSel" class="btn small" title="把当前选中的节点设为起点">选中节点设为起点</button>
+          <button id="btnPathEndSel" class="btn small" title="把当前选中的节点设为终点">选中节点设为终点</button>
+          <button id="btnSwapPath" class="btn small">交换</button>
+          <button id="btnClearPath" class="btn small">清除</button>
+        </div>
+        <div class="row2 path-options">
+          <div class="field"><label for="pathMaxHops">最多跳数</label>
+            <select id="pathMaxHops">
+              <option value="1">1 跳</option>
+              <option value="2">2 跳</option>
+              <option value="3">3 跳</option>
+              <option value="4">4 跳</option>
+              <option value="5">5 跳</option>
+              <option value="6" selected>6 跳（默认）</option>
+              <option value="7">7 跳</option>
+              <option value="8">8 跳</option>
+            </select>
+          </div>
+          <div class="field path-checks">
+            <label class="check"><input type="checkbox" id="pathDirected" checked> 有向（按关系方向）</label>
+            <label class="check"><input type="checkbox" id="pathIncludeStructure"> 含结构父子边</label>
+            <label class="check"><input type="checkbox" id="pathIgnoreFilter"> 忽略关系过滤</label>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnFindPaths" class="btn small primary">查找路径</button>
+          <span id="pathSummary" class="muted path-summary"></span>
+        </div>
+        <div id="pathResults" class="path-results"></div>
+        <div class="muted sp3-note">纯本地计算：BFS 最短 + 有限 DFS 备选简单路径（不重复节点、按跳数升序、确定性、最多 5 条）；高亮同步到 2D / 3D。默认尊重当前关系过滤；切换过滤会清除路径结果。</div>
+      </section>
+
+      <section class="panel" id="processPanel">
+        <div class="panel-title">过程 Processes <span class="count">一等知识对象 · 非节点</span></div>
+        <div class="btn-row">
+          <button id="btnProcNew" class="btn small primary" title="新建过程">+ 新建过程</button>
+          <button id="btnProcEdit" class="btn small" title="编辑选中的过程">编辑</button>
+          <button id="btnProcDelete" class="btn small danger" title="删除选中的过程">删除…</button>
+        </div>
+        <div class="proc-checks">
+          <label class="check"><input type="checkbox" id="procShow" checked> 在 2D 显示过程卡片与派生连线</label>
+          <label class="check"><input type="checkbox" id="procShowLinks" checked> 显示过程输入/输出连线（不受关系过滤影响）</label>
+        </div>
+        <div id="procStats" class="proc-stats muted"></div>
+        <div id="procList" class="proc-list"></div>
+        <div id="procDetail" class="proc-detail" hidden></div>
+        <div class="muted sp3-note">过程拥有输入/输出节点端口（同一侧节点唯一，可同时作为输入与输出）；2D/3D 连线由端口派生，不写入 relations、不参与关系过滤/路径探索/结构树/布局引擎；删除节点会清理其端口（空过程保留，不自动删除）；过程位置仅写 <code>layouts[0].processes</code>（3D 位置按已放置端口质心只读显示，不写坐标）。</div>
+      </section>
+
+      <section class="panel" id="perfPanel">
+        <div class="panel-title">大图性能模式 <span class="count">仅视图状态 · 不写数据</span></div>
+        <div id="perfStats" class="proc-stats muted"></div>
+        <div class="field">
+          <label for="perfMode">渲染模式（自动阈值：节点 &gt; 300 或关系 &gt; 600 或过程 &gt; 100）</label>
+          <select id="perfMode">
+            <option value="auto">自动（推荐）</option>
+            <option value="full">详细（始终完整）</option>
+            <option value="compact">性能（精简标签/摘要）</option>
+          </select>
+        </div>
+        <div class="muted sp3-note">性能模式只影响绘制（2D 省略节点摘要/关系标签，3D 简化标签与关系几何），不修改知识数据、不自动保存、不改变坐标/关系/结构/布局；只读模式下同样可用。</div>
+      </section>
+
+    </aside>
+  </main>
+
+  <div id="toast" hidden></div>
+
+  <!-- Resource add/edit modal -->
+  <div id="resourceModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div id="resourceModalTitle" class="modal-title">新建资源</div>
+        <button class="modal-close" data-close="resourceModal">×</button>
+      </div>
+      <div class="modal-body">
+        <input id="resId" type="hidden">
+        <div class="row2">
+          <div class="field">
+            <label for="resTitle">资源标题</label>
+            <input id="resTitle" type="text" maxlength="200" placeholder="例如：认知科学论文">
+          </div>
+          <div class="field">
+            <label for="resKind">类型</label>
+            <select id="resKind"></select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field" id="resStorageField">
+            <label for="resStorage">存储模式</label>
+            <select id="resStorage">
+              <option value="linked">linked（引用外部位置，默认）</option>
+              <option value="managed">managed（由托管选项/重新定位生成）</option>
+            </select>
+          </div>
+          <div class="field" id="resManagedField" hidden>
+            <label class="check"><input id="resManagedCopy" type="checkbox"> 复制到托管目录（managed）</label>
+            <div class="locator-hint" id="resManagedHint"></div>
+          </div>
+          <div class="field">
+            <label for="resFilePicker">本地文件（可选，仅自动填标题/大小/MIME）</label>
+            <input id="resFilePicker" type="file">
+          </div>
+        </div>
+        <div class="locator-box">
+          <div class="locator-title">locator（按类型填写对应字段）</div>
+          <div class="field" data-loc="url">
+            <label for="locUrl">URL</label>
+            <input id="locUrl" type="text" placeholder="https://example.com/…（url / onenote-page 可填）">
+          </div>
+          <div class="field" data-loc="path">
+            <label for="locPath">文件路径 / 文件夹路径 <button type="button" id="btnPickFile" class="btn tiny">选择本地文件…</button></label>
+            <input id="locPath" type="text" placeholder="E:\docs\paper.pdf（也可点「选择本地文件…」或手动填写）">
+          </div>
+          <div class="row3" data-loc="onenote">
+            <div class="field">
+              <label for="locPageId">OneNote pageId</label>
+              <input id="locPageId" type="text" placeholder="pageId">
+            </div>
+            <div class="field">
+              <label for="locSectionId">sectionId</label>
+              <input id="locSectionId" type="text" placeholder="sectionId">
+            </div>
+            <div class="field">
+              <label for="locNotebookId">notebookId</label>
+              <input id="locNotebookId" type="text" placeholder="notebookId">
+            </div>
+          </div>
+          <div class="locator-hint" id="locatorHint"></div>
+        </div>
+        <div class="row3">
+          <div class="field">
+            <label for="resMime">MIME（可选）</label>
+            <input id="resMime" type="text" placeholder="application/pdf">
+          </div>
+          <div class="field">
+            <label for="resSize">大小 bytes（可选）</label>
+            <input id="resSize" type="number" min="0" placeholder="12345">
+          </div>
+          <div class="field">
+            <label for="resHash">hash（可选）</label>
+            <input id="resHash" type="text" placeholder="sha256:…">
+          </div>
+        </div>
+        <div id="resLinkBox" class="link-box">
+          <div class="locator-title">同时关联到节点</div>
+          <div class="row3">
+            <div class="field">
+              <label for="resLinkNode">节点</label>
+              <select id="resLinkNode"></select>
+            </div>
+            <div class="field">
+              <label for="resLinkRole">角色</label>
+              <select id="resLinkRole"></select>
+            </div>
+            <div class="field">
+              <label class="check"><input id="resLinkPrimary" type="checkbox"> 设为主资源</label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-note">Phase 2：文件类资源可选「复制到托管目录」把文件复制到 <code>data/v4/files/</code>（原外部文件保留）；linked 仅记录外部路径。预览/打开只使用已保存的资源；删除 managed 资源会先进入「待清理」，不会自动删文件，也不会删除任何外部文件。OneNote 仅手动填写引用，不连接/不写回。</div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnResDelete" class="btn small danger" hidden>删除资源</button>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="resourceModal">取消</button>
+        <button id="btnResSave" class="btn small primary">保存资源</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resource library modal -->
+  <div id="resourceLibraryModal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div class="modal-title">资源库</div>
+        <button class="modal-close" data-close="resourceLibraryModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="btn-row">
+          <button id="btnNewResourceFromLib" class="btn small primary">+ 新建资源</button>
+          <button id="btnRefreshStatus" class="btn small">重新检查全部状态</button>
+          <button id="btnClearThumbs" class="btn small" title="删除 data/v4/cache/thumbnails 内的缩略图缓存">清理缩略图缓存</button>
+          <span class="muted">同一资源可关联多个节点；删除 linked 资源不会删除外部文件；删除 managed 资源先进入待清理。PDF 缩略图缓存位于 data/v4/cache/thumbnails/，不进入 knowledge.json。</span>
+        </div>
+        <div id="resourceLibraryList" class="lib-list"></div>
+        <div class="pending-box">
+          <div class="locator-title">待清理的托管文件 <span id="pendingCount" class="count"></span>
+            <button id="btnCleanupAll" class="btn tiny danger">全部清理…</button>
+          </div>
+          <div class="muted">删除 managed 资源后，其托管副本会先进入这里；只有点击「清理…」并二次确认后才会永久删除 <code>data/v4/files/</code> 内的副本，不影响外部文件或节点。</div>
+          <div id="pendingCleanupList" class="item-list"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="flex1"></span>
+        <button class="btn small" data-close="resourceLibraryModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden nodes modal -->
+  <div id="hiddenModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">隐藏节点（当前 2D 视图）</div>
+        <button class="modal-close" data-close="hiddenModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="muted">隐藏只影响当前 2D 视图，不会隐藏子节点（子节点会提升显示），也不会删除数据。</div>
+        <div id="hiddenList" class="item-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnShowAllHidden" class="btn small">全部恢复显示</button>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="hiddenModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm modal -->
+  <div id="confirmModal" class="modal" hidden>
+    <div class="modal-card narrow">
+      <div class="modal-head">
+        <div class="modal-title">确认</div>
+        <button class="modal-close" data-close="confirmModal">×</button>
+      </div>
+      <div class="modal-body"><div id="confirmText"></div></div>
+      <div class="modal-foot">
+        <span class="flex1"></span>
+        <button id="btnConfirmCancel" class="btn small">取消</button>
+        <button id="btnConfirmOk" class="btn small danger">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview modal -->
+  <div id="previewModal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div id="previewTitle" class="modal-title">预览</div>
+        <button class="modal-close" data-close="previewModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="previewMeta" class="preview-meta"></div>
+        <div id="previewBody" class="preview-body"></div>
+      </div>
+      <div class="modal-foot">
+        <span id="previewFootNote" class="muted"></span>
+        <span class="flex1"></span>
+        <button id="btnPreviewRead" class="btn small primary" hidden>在应用内阅读</button>
+        <button id="btnPreviewOpen" class="btn small" hidden>用系统默认程序打开</button>
+        <button class="btn small" data-close="previewModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 5B: offline PDF reader modal -->
+  <div id="pdfReaderModal" class="modal pdf-reader-modal" hidden>
+    <div class="pdf-reader-card">
+      <div class="pdf-reader-head">
+        <div class="pdf-reader-title-wrap">
+          <div id="pdfReaderTitle" class="modal-title">PDF 阅读器</div>
+          <div id="pdfReaderMeta" class="pdf-reader-meta muted"></div>
+        </div>
+        <button id="pdfReaderClose" class="modal-close" title="关闭 (Esc)">×</button>
+      </div>
+      <div class="pdf-reader-toolbar">
+        <button id="pdfPrev" class="btn small" title="上一页 (←)">‹ 上一页</button>
+        <span class="pdf-page-ctl">
+          <input id="pdfPageInput" type="number" min="1" step="1" value="1" aria-label="页码">
+          <span class="muted">/ <span id="pdfPageTotal">–</span> 页</span>
+        </span>
+        <button id="pdfNext" class="btn small" title="下一页 (→)">下一页 ›</button>
+        <span class="sep"></span>
+        <button id="pdfZoomOut" class="btn small" title="缩小 (-)">－</button>
+        <span id="pdfZoomLabel" class="pdf-zoom-label">100%</span>
+        <button id="pdfZoomIn" class="btn small" title="放大 (+)">＋</button>
+        <button id="pdfFitWidth" class="btn small" title="适合宽度">适合宽度</button>
+        <button id="pdfFitPage" class="btn small" title="适合页面">适合页面</button>
+        <span class="sep"></span>
+        <button id="pdfToggleThumbs" class="btn small" title="页面缩略图侧栏">页面缩略图</button>
+        <button id="pdfSystemOpen" class="btn small" title="用系统默认程序打开">用系统程序打开</button>
+        <span class="flex1"></span>
+        <span id="pdfReaderStatus" class="pdf-reader-status muted"></span>
+      </div>
+      <div class="pdf-reader-body">
+        <aside id="pdfThumbSide" class="pdf-thumb-side" hidden>
+          <div id="pdfThumbList" class="pdf-thumb-list"></div>
+        </aside>
+        <div id="pdfStage" class="pdf-stage">
+          <div id="pdfLoading" class="pdf-overlay" hidden>
+            <div class="pdf-loading-box">
+              <div id="pdfLoadingText">正在加载 PDF…</div>
+              <button id="pdfLoadingCancel" class="btn small">取消</button>
+            </div>
+          </div>
+          <div id="pdfError" class="pdf-overlay pdf-error" hidden>
+            <div class="pdf-error-box">
+              <div id="pdfErrorTitle" class="pdf-error-title">无法打开 PDF</div>
+              <div id="pdfErrorMessage" class="pdf-error-msg"></div>
+              <div class="btn-row">
+                <button id="pdfErrorRetry" class="btn small">重试</button>
+                <button id="pdfErrorSystemOpen" class="btn small primary">用系统程序打开</button>
+                <button id="pdfErrorRelocate" class="btn small" hidden>重新定位…</button>
+                <button id="pdfErrorClose" class="btn small">关闭</button>
+              </div>
+            </div>
+          </div>
+          <div id="pdfNotice" class="pdf-notice" hidden></div>
+          <div id="pdfCanvasWrap" class="pdf-canvas-wrap">
+            <canvas id="pdfCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Relocate modal -->
+  <div id="relocateModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div id="relocateTitle" class="modal-title">重新定位资源</div>
+        <button class="modal-close" data-close="relocateModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="muted" id="relocateCurrent"></div>
+        <div class="field">
+          <label for="relocatePath">新的文件路径 <button type="button" id="btnRelocatePick" class="btn tiny">选择本地文件…</button></label>
+          <input id="relocatePath" type="text" placeholder="E:\docs\paper.pdf（选择本地文件或手动填写绝对路径）">
+        </div>
+        <div class="field" id="relocateManagedRow">
+          <label class="check"><input id="relocateToManaged" type="checkbox"> 复制到托管目录（改为 managed，原文件保留）</label>
+        </div>
+        <div class="locator-hint" id="relocateHint"></div>
+        <div class="modal-note">重新定位只更新该资源的 locator（保持资源 ID、节点关联、角色、主资源、标题不变），不会修改节点或外部文件；保存后自动重新检查状态。</div>
+      </div>
+      <div class="modal-foot">
+        <span class="flex1"></span>
+        <button class="btn small" data-close="relocateModal">取消</button>
+        <button id="btnRelocateSave" class="btn small primary">保存并重新检查</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Research Section add/edit modal (Phase 4) -->
+  <div id="mapModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div id="mapModalTitle" class="modal-title">新建空间</div>
+        <button class="modal-close" data-close="mapModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="mapNameInput">空间名称</label>
+          <input id="mapNameInput" type="text" maxlength="80" placeholder="例如：第二宇宙 / 论证空间">
+        </div>
+        <div id="mapFormErrors" class="form-errors" hidden></div>
+        <div id="mapModalHint" class="modal-note"></div>
+      </div>
+      <div class="modal-foot">
+        <span class="flex1"></span>
+        <button class="btn small" data-close="mapModal">取消</button>
+        <button id="btnMapSave" class="btn small primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sectionModal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div id="sectionModalTitle" class="modal-title">新建研究截面</div>
+        <button class="modal-close" data-close="sectionModal">×</button>
+      </div>
+      <div class="modal-body">
+        <input id="secId" type="hidden">
+        <div class="row2">
+          <div class="field">
+            <label for="secName">名称</label>
+            <input id="secName" type="text" maxlength="120" placeholder="例如：认识论截面">
+          </div>
+          <div class="field">
+            <label for="secColor">颜色</label>
+            <input id="secColor" type="color" value="#5b8cff">
+          </div>
+        </div>
+        <div class="field">
+          <label for="secMapId">所属空间（SpatialMap · 默认当前 active 空间）</label>
+          <select id="secMapId" aria-label="截面所属空间"></select>
+        </div>
+        <div class="sec-plane-box">
+          <div class="locator-title">平面定义（右手正交系：U × V = N；normal / basisU / basisV 必须单位、两两正交）</div>
+          <div class="row3">
+            <div class="field">
+              <label for="secPlanePreset">预设轴平面 / 朝向</label>
+              <select id="secPlanePreset">
+                <option value="">自定义（保留当前数值）</option>
+                <option value="xy">XY 平面（z = 0；N=+Z，U=+X，V=+Y）</option>
+                <option value="xz">XZ 平面（y = 0；N=+Y，U=+X，V=−Z）</option>
+                <option value="yz">YZ 平面（x = 0；N=+X，U=+Y，V=+Z）</option>
+                <option value="diag">斜交平面（N=(X+Z)/√2，U=+Y）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="secThickness">厚度 thickness（&gt; 0；|d| ≤ thickness/2 为几何成员，含等号）</label>
+              <input id="secThickness" type="number" step="0.01" min="0.0001">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button type="button" id="btnSecNormalize" class="btn small">按法向自动生成右手正交基</button>
+            </div>
+          </div>
+          <div class="row3">
+            <div class="field"><label for="secOriginX">origin X</label><input id="secOriginX" type="number" step="0.1"></div>
+            <div class="field"><label for="secOriginY">origin Y</label><input id="secOriginY" type="number" step="0.1"></div>
+            <div class="field"><label for="secOriginZ">origin Z</label><input id="secOriginZ" type="number" step="0.1"></div>
+          </div>
+          <div class="row3">
+            <div class="field"><label for="secNormalX">normal X</label><input id="secNormalX" type="number" step="0.01"></div>
+            <div class="field"><label for="secNormalY">normal Y</label><input id="secNormalY" type="number" step="0.01"></div>
+            <div class="field"><label for="secNormalZ">normal Z</label><input id="secNormalZ" type="number" step="0.01"></div>
+          </div>
+          <div class="row3">
+            <div class="field"><label for="secUX">basisU X</label><input id="secUX" type="number" step="0.01"></div>
+            <div class="field"><label for="secUY">basisU Y</label><input id="secUY" type="number" step="0.01"></div>
+            <div class="field"><label for="secUZ">basisU Z</label><input id="secUZ" type="number" step="0.01"></div>
+          </div>
+          <div class="row3">
+            <div class="field"><label for="secVX">basisV X</label><input id="secVX" type="number" step="0.01"></div>
+            <div class="field"><label for="secVY">basisV Y</label><input id="secVY" type="number" step="0.01"></div>
+            <div class="field"><label for="secVZ">basisV Z</label><input id="secVZ" type="number" step="0.01"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="secExtentU">显示范围 extent.u（可选，半宽；不影响成员判定）</label><input id="secExtentU" type="number" step="0.1" min="0.1" placeholder="6"></div>
+            <div class="field"><label for="secExtentV">显示范围 extent.v（可选，半高；不影响成员判定）</label><input id="secExtentV" type="number" step="0.1" min="0.1" placeholder="4.4"></div>
+          </div>
+          <div class="sec-checks">
+            <label class="check"><input type="checkbox" id="secVisible" checked> 在 3D 中显示平面（visible）</label>
+            <label class="check"><input type="checkbox" id="secShowPorts" checked> 显示截面外关系端口（showExternalPorts）</label>
+            <label class="check"><input type="checkbox" id="secShowGhosts" checked> showGhostNodes</label>
+          </div>
+          <div id="secFormErrors" class="sec-errors" hidden></div>
+        </div>
+        <div class="subblock">
+          <div class="subblock-title">人工关联成员（pinned · 不修改 3D 坐标，不会自动转为几何成员）</div>
+          <input id="secPinnedSearch" type="search" placeholder="按标题 / ID 过滤节点…" autocomplete="off">
+          <div id="secPinnedList" class="pinned-list"></div>
+        </div>
+        <div class="modal-note">几何成员：节点已放置且 |(P-O)·N| ≤ thickness/2（含等号；extent 只用于显示范围，不影响成员判定）。人工关联成员：pinnedNodeIds，投影到平面仅用于 Section Workspace 显示，真实 3D 位置不变。修改平面/厚度不会移动任何节点，也不会改变 2D 导图；删除截面不会删除节点、位置或关系。保存进入撤销栈，需显式保存到文件。</div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnSecDelete" class="btn small danger" hidden>删除截面…</button>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="sectionModal">取消</button>
+        <button id="btnSecSave" class="btn small primary">保存截面</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout preview modal (Phase 3+4) -->
+  <div id="layoutPreviewModal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div id="layoutPreviewTitle" class="modal-title">布局预览</div>
+        <button class="modal-close" data-close="layoutPreviewModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="layoutPreviewMeta" class="preview-meta"></div>
+        <div class="modal-note">只改 3D 位置（<code>SpatialMap.nodePositions</code>），不改 2D 坐标/隐藏、节点内容、父子关系、逻辑关系、资源、截面定义与 pinned。Phase 4 C 方案：预览列出「截面影响（Section Impact）」；布局不把截面放进优化目标，但会改变几何成员/交点，必须由你确认才应用；取消不改；确认后成员/交点按新坐标重算，可撤销；仍需显式保存。</div>
+        <div id="layoutPreviewBody"></div>
+      </div>
+      <div class="modal-foot">
+        <span id="layoutPreviewFootNote" class="muted"></span>
+        <span class="flex1"></span>
+        <button id="btnLayoutCancel" class="btn small" data-close="layoutPreviewModal">取消</button>
+        <button id="btnLayoutConfirm" class="btn small primary">确认应用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 5C: optional OneNote read-only connector modal -->
+  <div id="onenoteModal" class="modal" hidden>
+    <div class="modal-card wide onenote-card">
+      <div class="modal-head">
+        <div class="modal-title">OneNote（可选 · 只读连接器）</div>
+        <button class="modal-close" data-close="onenoteModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="onenote-status-row">
+          <span id="onenoteStatus" class="onenote-status muted">尚未检测</span>
+          <span class="flex1"></span>
+          <button id="btnOneNoteRefresh" class="btn small">刷新状态与目录</button>
+        </div>
+        <div class="modal-note">OneNote 只作可选来源：只读浏览、打开、一次性导入、页面资源引用；不写回、不移动/改名/删除、不自动同步结构。OneNote 不可用不影响应用其它功能。仅在打开本面板或点击操作时调用本地连接器。导入的是当前内容快照，不会随 OneNote 更新；仍保留页面引用。导入/引用不自动保存，需显式保存（可撤销）。</div>
+        <div class="onenote-toolbar">
+          <input id="onenoteSearch" type="search" placeholder="过滤页面 / 分区 / 笔记本标题…" autocomplete="off">
+          <span id="onenoteCounts" class="muted"></span>
+        </div>
+        <div class="onenote-body">
+          <div id="onenoteTree" class="onenote-tree"></div>
+          <div class="onenote-side">
+            <div class="subblock-title">页面预览（按需读取正文）</div>
+            <div id="onenotePreview" class="onenote-preview muted">点击目录中的「预览」查看页面纯文本；目录浏览不会读取所有正文。</div>
+            <div class="btn-row">
+              <button id="btnOneNoteImportPreview" class="btn small primary" disabled>导入为新节点</button>
+              <button id="btnOneNoteRefPreview" class="btn small" disabled>仅引用到当前选中节点</button>
+              <button id="btnOneNoteOpenPreview" class="btn small" disabled>在 OneNote 中打开</button>
+            </div>
+            <div class="muted sp3-note">「导入为新节点」创建顶层新节点（不自动改已有节点父级）+ <code>onenote-page</code> 资源关联；「仅引用」只为当前选中节点添加 <code>onenote-page</code> 资源引用，不新建节点、不改父级/内容。只读模式禁用导入/引用，仍可浏览/打开。已导入/已引用页面会显示标记（仅提示）。</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span id="onenoteFootNote" class="muted"></span>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="onenoteModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 5D: Process add/edit modal -->
+  <div id="processModal" class="modal" hidden>
+    <div class="modal-card wide process-modal-card">
+      <div class="modal-head">
+        <div id="processModalTitle" class="modal-title">新建过程</div>
+        <button class="modal-close" data-close="processModal">×</button>
+      </div>
+      <div class="modal-body">
+        <input id="procId" type="hidden">
+        <div class="row2">
+          <div class="field">
+            <label for="procName">名称</label>
+            <input id="procName" type="text" maxlength="160" placeholder="例如：推导：从前提得到结论">
+          </div>
+          <div class="field">
+            <label for="procType">类型</label>
+            <select id="procType">
+              <option value="deduction">推导 deduction</option>
+              <option value="experiment">实验 experiment</option>
+              <option value="synthesis">综合 synthesis</option>
+              <option value="causal">因果 causal</option>
+              <option value="other">其他 other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="procStatus">状态</label>
+            <select id="procStatus">
+              <option value="draft">草稿 draft</option>
+              <option value="active">进行中 active</option>
+              <option value="supported">已支持 supported</option>
+              <option value="refuted">已反驳 refuted</option>
+              <option value="archived">已归档 archived</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="procNote">备注（可选）</label>
+            <input id="procNote" type="text" maxlength="400" placeholder="过程的说明 / 条件 / 结论…">
+          </div>
+          <div class="field">
+            <label for="procEvidence">证据（可选，每行一条）</label>
+            <textarea id="procEvidence" rows="2" placeholder="每行一条证据（字符串）"></textarea>
+          </div>
+        </div>
+        <div class="proc-ports-box">
+          <div class="subblock-title">输入 / 输出端口（至少 1 个端口；同一侧节点不可重复，可同时作为输入与输出）</div>
+          <div class="proc-port-add">
+            <input id="procPortSearch" type="search" placeholder="按标题 / ID 过滤节点…" autocomplete="off">
+            <select id="procNodeSelect" aria-label="选择节点"></select>
+            <input id="procRoleInput" type="text" maxlength="40" placeholder="角色（可选，如 前提 / 结论）">
+            <button type="button" id="btnProcAddInput" class="btn small">+ 输入</button>
+            <button type="button" id="btnProcAddOutput" class="btn small">+ 输出</button>
+          </div>
+          <div class="proc-ports-grid">
+            <div>
+              <div class="proc-side-title">输入 <span id="procInputCount" class="count"></span></div>
+              <div id="procInputsList" class="proc-port-list"></div>
+            </div>
+            <div>
+              <div class="proc-side-title">输出 <span id="procOutputCount" class="count"></span></div>
+              <div id="procOutputsList" class="proc-port-list"></div>
+            </div>
+          </div>
+          <div id="procFormErrors" class="proc-form-errors" hidden></div>
+        </div>
+        <div class="modal-note">过程不是节点：保存只写 <code>processes[]</code>（与可选 2D 位置），不会自动创建/修改节点、逻辑关系、父子结构、资源或截面；连线由端口派生。保存进入撤销栈，仍需显式保存（Ctrl+S）到文件。只读模式禁用新建/编辑/删除。</div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnProcDeleteInModal" class="btn small danger" hidden>删除过程…</button>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="processModal">取消</button>
+        <button id="btnProcSave" class="btn small primary">保存过程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help modal -->
+  <div id="helpModal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div class="modal-title">说明 · Knowledge Space v4 Phase 3+4+5A+5B+5C</div>
+        <button class="modal-close" data-close="helpModal">×</button>
+      </div>
+      <div class="modal-body help-body">
+        <h4>这是什么</h4>
+        <p>独立的空白 v4 知识库：节点是一等对象，导图父子与 2D 坐标属于知识库，逻辑关系独立于布局；不需要 OneNote、不连接旧 v3、不做 v3→v4 迁移。</p>
+        <h4>Phase 1 + 2 + 3 + 4 范围</h4>
+        <ul>
+          <li>2D 思维导图：新建根/子/同级节点、重命名、内容/类型、删除、改父级（防环）、上下移、折叠/展开、拖拽自由摆放与拖到节点上改父级、平移/缩放。</li>
+          <li>显示：12 色 + 默认、重点（emphasis）、当前 2D 视图隐藏/恢复；隐藏节点不会隐藏其子节点。</li>
+          <li>逻辑关系：9 种类型（contains / supports / contradicts / causes / depends_on / analogous_to / references / transforms / custom），可设标签/备注，不同颜色/虚实/箭头。</li>
+          <li>资源：独立资源表 + 节点-资源关联（多对多、角色、主资源唯一）；支持 url / onenote-page 引用 / pdf / txt / markdown / image / folder / file 路径记录；Phase 2 支持 TXT/Markdown/图片预览、系统程序打开、缺失检查与重新定位、复制到托管目录（managed）与待清理区。</li>
+          <li><b>3D 空间（Phase 3）</b>：顶栏「2D 导图 / 3D 空间」切换；Three.js r128 本地 vendored（不访问 CDN）；WebGL 不可用时显示降级提示，2D 仍可用。节点按 <code>spatialMaps[0].nodePositions</code> 绘制（X 水平 / Y 深度 / Z 垂直，右手系）；逻辑关系 9 类型样式、类型过滤、邻域高亮（1/2/全部）、标签自动避让；<b>结构/父子层</b> 用独立细虚线显示 <code>mapParentId</code>，可开关（默认开）；坐标轴/网格/轨道旋转/缩放/平移/适应/聚焦。</li>
+          <li><b>3D 隐藏规则</b>：3D 默认遵循 2D 的 <code>hiddenNodeIds</code>（隐藏节点及其关联边不显示）；可在 3D 面板打开「显示隐藏」临时显示（只影响视图，不改数据）。</li>
+          <li><b>布局引擎（Phase 3）</b>：纯函数 <code>spatial-layout.js</code>，只操作 3D 位置，不改 2D/节点/关系/结构/资源。<b>初始化</b>只给缺失/unplaced 节点分配位置（不移动已有坐标）；<b>局部优化</b>限定在选中节点的 ego 邻域（逻辑关系 + 父子结构边，1/2 跳）；<b>全局优化</b>覆盖全部已放置节点；局部/全局都必须先预览（列出变化节点、位移、指标前后、保护清单）→ 用户确认才应用；取消不改；应用后可撤销。locked 永不移动；manual 默认保护，只有显式勾选「允许移动 manual」才参与（locked 仍不动）。seed/algorithmVersion/权重记录在预览与事务中；相同输入+seed 可复现。</li>
+          <li><b>3D 手动位置</b>：默认 3D 为浏览模式；在 3D 面板选中节点后输入 X/Y/Z 并点「应用位置」→ mode=manual；可锁定/解锁（locked 不可编辑，需先解锁）；「改为 auto」可解除手动保护；未放置节点不能锁定。所有 3D 修改进入撤销栈，需显式保存。</li>
+          <li><b>研究截面 Research Section（Phase 4）</b>：顶层 <code>researchSections[]</code> 是唯一数据源（<code>spatialMaps[0].sections</code> 保持 <code>[]</code>）。每个截面是 3D 空间中的平面：<code>origin</code>、单位 <code>normal</code>、单位正交基 <code>basisU / basisV</code>（右手系 <code>U × V = N</code>）、<code>thickness &gt; 0</code>、可选显示范围 <code>extent</code>（半宽/半高，只用于绘制，不参与成员判定）、<code>membership.mode='hybrid'</code> 与 <code>pinnedNodeIds</code>。3D 侧栏可新建/编辑/删除/显隐/聚焦/进入 Section Workspace，支持轴平面预设与按法向自动生成右手正交基。</li>
+          <li><b>成员与交点规则</b>：<b>几何成员</b> = 节点已放置 3D 且 <code>|(P−O)·N| ≤ thickness/2</code>（含等号）；未放置节点永不成为几何成员。<b>人工关联（pinned）</b> 只做投影显示、不修改 3D 坐标、不会自动升级为几何成员。<b>几何交点</b> = 同时为 ≥2 个截面的几何成员；<b>关联交点</b> = 非几何交点、属于 ≥2 个截面且至少在 1 个截面为 pinned（涵盖 pinned≥2 或 1 几何 + 1 关联）。2D <code>hiddenNodeIds</code> 与 <code>section.visible</code> 不改变成员/交点计算。修改/移动截面不移动任何节点；删除截面不影响节点/位置/关系；删除节点会清理 pinned 引用（撤销可恢复）。</li>
+          <li><b>Section Workspace（2D 投影工作区）</b>：<code>u=(P−O)·U</code>、<code>v=(P−O)·V</code>、<code>d=(P−O)·N</code> 仅用于显示，绝不写回 3D 坐标或 2D 导图。几何成员与 pinned 投影（虚线菱形、关联徽标）样式区分；共同交点用金色/紫色双环与徽标区分；截面内关系（两端都是已放置成员）按 9 类样式绘制；<b>截面外关系端口</b>：仅一端在截面内时在成员旁画短刺+计数（不画成截面内连线），点击端口可看方向/类型/目标名称与所属截面，并可「在 3D 中定位目标」；未放置的 pinned 成员单独列为「未放置（不能投影）」。支持平移/缩放/适应/切换截面/搜索定位/邻域高亮（深度 1/2/all 与 3D 同步）与可选结构边。可见性规则：成员/交点/端口按全量节点计算，Workspace 默认显示全部成员（可勾选「隐藏 2D 隐藏成员」仅过滤绘制）。</li>
+          <li><b>布局 × 截面（C 方案）</b>：布局引擎仍只写 <code>SpatialMap.nodePositions</code>，不把截面放入优化目标、不改截面定义/pinned。初始化/局部/全局都返回 <code>sectionImpact</code>；局部/全局预览弹窗新增「截面影响（Section Impact）」，列出每个变化截面的几何成员新增/移除、关联投影变化、交点新增/移除/类型变化（pinned 不变），醒目标示「将改变 N 个截面成员 / M 个交点」；取消不改；确认才应用；<code>applyPreview</code> 校验 sectionImpact 结构与 before/after 一致性（防篡改）；应用后成员/交点按新坐标自然重算，撤销恢复。初始化沿用 Phase 3 直接应用并在结果提示中列出截面影响（可撤销）。</li>
+          <li>OneNote 仅手动引用或通过 Phase 5C 的可选只读连接器浏览/引用/一次性导入（不写回/不同步）；PDF 不内嵌预览（用系统默认程序打开）；SVG 不内嵌；PDF 离线阅读/索引/缩略图见 Phase 5B。</li>
+          <li>保存/读取/备份/只读：显式保存（Ctrl+S），带 baseRevision 防覆盖；保存前自动备份到 <code>data/v4/backups/</code>；<code>?readonly=1</code> 或服务 <code>--readonly</code> 禁止写入；只读下 3D 可浏览/预览布局，但不能应用布局/编辑位置/锁定/保存。</li>
+          <li>撤销/重做：覆盖节点、父子、2D 位置、隐藏、关系、资源与关联、颜色/重点、3D 位置/锁定/mode 与布局应用；不恢复已删除的外部文件（本应用从不删外部文件）。</li>
+        </ul>
+        <h4>数据与安全</h4>
+        <ul>
+          <li>数据文件：<code>OneNoteMindMap/data/v4/knowledge.json</code>；备份：<code>data/v4/backups/knowledge-*.json</code>；与旧 v3 的 <code>data/knowledge.json</code>、<code>data/backups</code> 完全隔离。</li>
+          <li>普通打开/刷新不写文件；空库首次保存时创建；损坏或非法数据拒绝覆盖，原文件保留，需从备份手动恢复。</li>
+          <li>SpatialMap 坐标只表达视觉布局，不表达知识属性（距离/高度不代表关系强度或重要性）；旧 Phase 1/2 文档无 <code>spatialMaps</code> / <code>researchSections</code> 仍可打开，首次保存或 3D 编辑时补默认 <code>map-main</code>；相机移动不写数据、不标 dirty。</li>
+          <li>Research Section 数据保存在顶层 <code>researchSections[]</code>；<code>spatialMaps[0].sections</code> 必须保持空数组（拒绝双写/重复来源）；截面定义/成员/交点/端口不参与知识结构，布局引擎从不修改截面。</li>
+          <li>删除节点：删除节点及其关系/资源关联，并清理 2D 位置、隐藏 id 与 3D 位置（撤销可恢复）；子节点回退到被删节点的父级；资源本身不删除。</li>
+          <li>删除资源：删除资源及其关联；linked 永不删外部文件；managed 的托管副本进入「待清理」，需在资源库二次确认后才清理（文件删除不可撤销，撤销资源删除不会重建已清理文件）。</li>
+          <li>资源路径：可点「选择本地文件…」由本地服务调用 Windows 文件选择，或手动填写绝对路径；勾选「复制到托管目录」会复制到 <code>data/v4/files/&lt;资源ID&gt;/</code>（保留外部原文件）。</li>
+        </ul>
+        <h4>Phase 5A：3D 直接编辑（工具栏 / 手柄 / 快捷键）</h4>
+        <ul>
+          <li><b>3D 编辑工具栏（仅 3D 显示）</b>：<code>浏览</code>（默认；不修改坐标/截面）、<code>移动节点</code>、<code>移动截面</code>、<code>旋转截面</code>。只读模式（<code>?readonly=1</code> 或服务 <code>--readonly</code>）仅「浏览」可用，其余工具禁用并提示；WebGL/Three 不可用时工具栏与 HUD 隐藏并显示降级原因，2D 不受影响。</li>
+          <li><b>移动节点</b>：在「移动节点」工具下按住节点球体或标签拖动；拖动中按 rAF 节流实时更新 3D 位置与 HUD/侧栏坐标，松开时只提交一次（一次拖动 = 一个撤销条目），<code>Esc</code> 取消并恢复原值且不写历史。约束平面可选 <code>XY 地面（保持 Z）</code>（默认）、<code>视图/屏幕平面</code>、<code>XZ</code>、<code>YZ</code>；拖动时按住 <code>Shift</code> 沿 Z 轴垂直移动。吸附步长可选 <code>0.25</code>（默认）/ <code>0.5</code> / <code>1</code> / <code>关</code>，对约束后的目标坐标生效；数值面板仍可精确输入。锁定节点不可拖动（光标 <code>not-allowed</code> + 提示「已锁定，先解锁」），可用 3D 工具栏或侧栏按钮快捷锁定/解锁（进撤销）。拖动成功后 <code>mode=manual</code>、<code>status=placed</code>、<code>locked=false</code>；只改 <code>spatialMaps[0].nodePositions[nodeId]</code>，不改 2D 坐标/内容/父子/关系/资源/截面/pinned；所属截面的几何成员/交点按新位置实时重算，pinned 身份不变，不移动截面。</li>
+          <li><b>移动截面</b>：先点击 3D 平面/标签或侧栏列表选中截面（选中高亮 + 手柄）。拖中心手柄或平面本体在约束平面内移动 origin，拖法向箭头（或按住 <code>Shift</code>）沿法向移动；吸附 origin/法向步长；保持 normal/basisU/basisV 与右手系不变，只改 origin；不移动任何节点、不改 pinned；几何成员/交点实时重算；HUD 显示 origin/沿法向距离/厚度；Esc 取消、撤销一致。</li>
+          <li><b>旋转截面</b>：选中截面后显示三个旋转环：金色（绕法向 roll）、蓝色（绕 U 轴倾斜）、粉色（绕 V 轴倾斜）；拖动围绕 origin 旋转并正交化保持单位/正交/右手系 <code>U × V = N</code>；角度吸附可选 <code>15°</code>（默认）/ <code>45°</code> / <code>关</code>；HUD 显示角度/法向；退化或非法平面被拒绝并保持原值；不移动节点、不改 pinned；Esc 取消、一次拖动一个撤销条目。侧栏「编辑」弹窗的数值面板保留，拖动结束同步。</li>
+          <li><b>快捷键（3D、非输入框/下拉、无弹窗时）</b>：<code>V</code> 浏览 · <code>M</code> 移动节点 · <code>S</code> 移动截面 · <code>E</code> 旋转截面 · <code>F</code> 聚焦选中节点/截面 · <code>Esc</code> 拖动中取消拖动；未拖动时退出当前工具；已在浏览时取消选中 · <code>Ctrl+Z / Ctrl+Y</code> 撤销/重做沿用。移动节点工具下方向键按吸附步长 nudge（XY；<code>Shift+↑/↓</code> 或 <code>PageUp/PageDown</code> 调 Z）。</li>
+          <li><b>数据安全</b>：拖动事务只在拖动结束且值变化时写一次历史；取消/异常/无效操作不写；不自动保存（显式保存/Ctrl+S）；只读禁止所有编辑；不触碰旧 v3 / OneNote / 真实 v4 数据。未做：多选一起移动、独立轴箭头手柄、3D 右键 pinned 快捷菜单（pinned 关联仍在侧栏节点面板操作）。</li>
+        </ul>
+        <h4>不在 Phase 4 / Phase 5A</h4>
+        <p>Phase 4 未做：真正高维坐标/投影、其它 SpatialMap 切换、PDF 内嵌/索引/缩略图、OneNote 连接器、内部空间完整 UI、Section-aware 布局优化（不把截面放进目标函数）、截面 2D 位置手动布局、v3 迁移/修改、多标签协同、自动保存、性能大改、C#/exe。Phase 5A 未做：多选拖动、独立轴箭头手柄、PDF 阅读/索引、OneNote 连接器、关系路径/过程/性能大改（留 5B）。</p>
+        <h4>Phase 5C：OneNote 可选只读连接器 / 关系过滤 / 路径探索 / 轻美化</h4>
+        <ul>
+          <li><b>OneNote（可选只读连接器）</b>：顶栏「OneNote（可选）」打开面板。仅在打开面板或点击操作时通过固定脚本 <code>v4/connectors/onenote.ps1</code> 只读调用 OneNote COM（GetHierarchy / GetPageContent / NavigateTo）；不写回、不移动/改名/删除、不自动同步、不自动导入、不在启动/加载时调用。支持 <code>--disable-onenote</code> 与测试 mock；不可用时显示明确原因，不弹错、不循环重试、不影响其它功能。目录树（笔记本→分区→页面，可折叠、搜索、刷新）；页面正文按需读取并转为安全纯文本（去脚本/样式/远程图片/事件）；「导入为新节点」创建顶层新节点（标题/纯文本内容/plain）+ <code>onenote-page</code> linked 资源关联（一次性快照，不自动保存，可撤销）；「仅引用到当前选中节点」只添加资源关联；「在 OneNote 中打开」仅 UI 导航（用户点击）；只读模式禁用导入/引用。</li>
+          <li><b>关系过滤（2D / 3D 共用）</b>：侧栏「关系过滤」按 9 类逻辑关系类型过滤，另可按当前数据中出现的 <code>layer</code> 过滤；支持全选/全不选/默认全部与逻辑关系层开关；3D 面板原有类型复选框与侧栏共用同一状态；仅影响显示/高亮/路径，不写数据、不标脏、只读可用；刷新恢复全部；修改过滤会清除路径高亮。</li>
+          <li><b>路径探索</b>：侧栏「路径探索」选择起点/终点（或选中节点后设为起点/终点）、交换/清除、有向/无向、最多跳数（1–8，默认 6）、是否含结构父子边、是否忽略关系过滤；纯模块 <code>v4/web/path-utils.js</code>（BFS 最短 + 有限 DFS 备选简单路径，无重复节点、按跳数升序、确定性、最多 5 条、扩展次数上限防爆）；结果显示跳数/边类型链，点击高亮路径并同步 2D 节点/边与 3D 节点/关系（其余淡化）；不修改任何数据，只读可用。</li>
+          <li><b>轻美化</b>：统一的 CSS 变量/间距/圆角/阴影/焦点态/滚动条与面板层次；未改变功能语义与旧控件 id/文字/按钮顺序。</li>
+        </ul>
+        <h4>Phase 5D：过程（Processes）与大规模性能</h4>
+        <ul>
+          <li><b>过程是一等知识对象</b>：<code>processes[]</code> 含 <code>id/name/type/status/inputs/outputs/note/evidence/createdAt/updatedAt</code>；类型 <code>deduction/experiment/synthesis/causal/other</code>，状态 <code>draft/active/supported/refuted/archived</code>；端口为 <code>{nodeId, role?}</code>，同一侧 nodeId 唯一（同节点可同时为输入与输出）。旧文档中仅 <code>{id,name}</code> 的保留条目仍有效；缺省字段按默认值读取，保存时按新模型输出。</li>
+          <li><b>2D 过程</b>：侧栏「过程 Processes」面板新建/编辑/删除/选择；画布过程卡片（菱形图标 + 类型/状态色，与节点卡片明显区分）与派生输入/输出连线（蓝色虚线=输入，琥珀实线=输出；不是 relations，不受关系过滤影响，不进路径/结构树/布局）；可拖拽卡片写 <code>layouts[0].processes</code>（单撤销项），未手动放置时按端口节点 2D 质心自动定位；只读模式禁用编辑/拖拽。</li>
+          <li><b>3D 过程</b>：过程显示为八面体标记 + 标签，位置 = 已放置输入/输出节点的 3D 质心（只读，不写 nodePositions/无 processPositions）；输入/输出节点到过程有派生连线；3D 面板「过程层」开关；选中过程高亮标记/端口/连线；无已放置锚点或无端口的过程不绘制并在面板列出原因；3D 编辑工具不会拖动过程；过程不参与关系过滤/结构层/截面/邻域/路径。</li>
+          <li><b>删除与清理</b>：删除节点会从所有过程端口移除该节点（空过程保留，不自动删除；撤销可恢复）；删除过程只删过程及其 2D 位置，不删节点/关系/资源；过程 ID 与节点/关系 ID 冲突会被拒绝。</li>
+          <li><b>大规模性能模式</b>：自动阈值（节点 &gt; 300 或关系 &gt; 600 或过程 &gt; 100）启用精简渲染：2D 省略节点摘要/关系标签并复用 DOM（选择/高亮不重建全部），3D 共享几何/材质、大图以轻量曲线/合批替代管状边并限制标签数量；顶栏/侧栏显示性能模式标记与计数，可在「大图性能模式」面板手动切换 自动/详细/性能；仅视图状态，不写 knowledge、不改变数据语义与坐标；1000 节点压力数据可打开或明确提示降级。</li>
+        </ul>
+        <h4>Phase 5E：多 SpatialMap（空间切换 / 管理）</h4>
+        <ul>
+          <li><b>多个 3D 空间并存</b>：文档可保存多个 <code>spatialMaps</code>（各自独立 <code>nodePositions</code>、<code>camera</code> 与绑定 <code>researchSections</code>）；节点/关系/过程/资源/2D 导图全局共享，不随空间切换改变。旧文档（无 spatialMaps 或仅 1 个）继续兼容，默认 <code>map-main</code>。</li>
+          <li><b>当前空间（active）</b>：仅视图状态（不写 knowledge、不标脏、不自动保存；刷新后默认回到第一个空间）。3D 侧栏「空间管理」下拉选择/点击列表切换；切换只重建 3D 视图（位置/截面/过程锚点/相机），2D 不变；3D 过程锚点、统计、未放置列表、截面列表/交点/Workspace/布局预览/sectionImpact 都只针对当前空间。</li>
+          <li><b>管理操作</b>：新建（空白空间，不复制坐标，需「初始化当前空间布局」）、重命名、复制当前（坐标/相机/绑定截面深拷贝，截面生成新 id 并绑定新 mapId）、删除（不能删最后一个空间；同时删除其绑定截面，可撤销；不删节点/关系/过程/资源/其它空间）。全部进入撤销栈并需保存。</li>
+          <li><b>安全切换</b>：切换/新建/删除空间时自动取消进行中的 3D 拖动、关闭布局预览/截面弹窗/Workspace，并清除不再属于当前空间的截面选中；不会把编辑写到错误空间。空空间显示空场景提示与「初始化当前空间布局」，不自动初始化。</li>
+          <li><b>截面与 Workspace</b>：截面弹窗新增「所属空间」选择（新建默认当前空间；编辑可改绑，校验 mapId 存在）；Workspace 只列出/打开当前空间的截面，跨空间截面不参与交点计算；关系端口目标所属截面也只显示同空间截面。</li>
+        </ul>
+        <h4>快捷键</h4>
+        <p><code>Ctrl+S</code> 保存 · <code>Ctrl+Z</code> 撤销 · <code>Ctrl+Y</code> 重做 · 2D 右键节点打开菜单 · 3D 浏览：左键旋转 / 右键或 Shift 拖动平移 / 滚轮缩放 · 3D 编辑：<code>V</code> 浏览 / <code>M</code> 移动节点 / <code>S</code> 移动截面 / <code>E</code> 旋转截面 / <code>F</code> 聚焦 / <code>Esc</code> 取消或退出工具 / 方向键 nudge（移动节点工具）。</p>
+      </div>
+      <div class="modal-foot">
+        <span class="flex1"></span>
+        <button class="btn small" data-close="helpModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/three.min.js"></script>
+  <script src="/section-geometry.js"></script>
+  <script src="/model.js"></script>
+  <script src="/preview.js"></script>
+  <script src="/spatial-layout.js"></script>
+  <script src="/spatial-scene.js"></script>
+  <script src="/process-utils.js"></script>
+  <script src="/spatial-edit.js"></script>
+  <script src="/section-workspace.js"></script>
+  <script src="/spatial3d.js"></script>
+  <script src="/text-index.js"></script>
+  <script src="/pdf-reader.js"></script>
+  <script src="/path-utils.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

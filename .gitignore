@@ -1,0 +1,14 @@
+﻿# User/runtime data — never commit
+data/
+OneNoteMindMap/
+**/data/
+v4/logs/
+*.log
+
+# Temp / tooling
+node_modules/
+_lab/
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
