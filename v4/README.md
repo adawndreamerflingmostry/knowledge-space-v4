@@ -690,3 +690,15 @@ Phase 5A 只改前端（`v4/web/` 与 `v4/tests/`、截图、文档），不改�
 - **文件**：修改 `v4/web/model.js`、`spatial-scene.js`、`section-geometry.js`、`section-workspace.js`、`spatial-layout.js`、`process-utils.js`、`spatial3d.js`、`app.js`、`index.html`、`styles.css`、`README.md`；新增 `v4/tests/phase5e-multimap.test.js`、`v4/tests/phase5e-smoke.js`、`docs/V4-PHASE5E-NOTES.md`、截图 `71`–`78`；未改 `server.js`、`spatial-edit.js`、`path-utils.js`、OneNote connector、旧 v3、启动器、Phase 5B/5D 既有行为。
 - **测试/回归**：`phase5e-multimap.test.js`（16 checks）通过；`phase5e-smoke.js` 通过（临时 data/端口/profile + 合成数据；0 console.error/异常/外网；截图 71–78）；v4 全部 21 个 Node 测试通过；旧 9 个浏览器 smoke（browser/phase2/phase3/phase4/context-menu/phase5a/phase5b/phase5c/phase5d）通过；旧 v3 23 测试通过；真实 `data/v4`、备份与旧 v3 哈希前后一致；`%TEMP%\v4-*` 与测试进程已清理。
 - **限制**：active 不持久化（刷新回首 map）；`camera` 仅读取恢复、不自动回写；2D/过程/搜索/资源全局共享不按 map 分叉；不支持跨 map 交点/合并/传送；Workspace 切换 map 自动关闭；空 map 初始化按现有引擎为全部未放置节点分配；1000 节点×多 map 未做专项基准；不自动保存；只读仅浏览/切换。
+
+---
+
+## Phase 6 节点交互增强（2026-12-27）
+
+- **多选**：`Shift` / `Ctrl`（⌘）+ 点击节点切换；`Shift` + 拖空白框选；`Ctrl+A` 全选当前可见节点；点击空白/`Esc` 清除；底部 `#selectionBar` 显示数量与批量操作。多选后拖任一选中节点为整组 2D 移动（不改父级；一次撤销）；单选拖拽改父级仍保留。
+- **复制节点**：`Ctrl+D` / 右键「复制节点」/ 选择条按钮。生成选中节点的副本（标题加「 副本」，同父级、2D 位置 +36），保留内容/类型/颜色/重点，复制资源关联（同一资源引用）及选中节点之间的逻辑关系；不复制外部关系/子节点；副本 3D 未放置；一次撤销。
+- **删除**：`Delete` / `Del` 删除选中节点（确认；多节点一次确认/一次撤销）；沿用父子回退、关系/资源关联移除、资源/文件不删规则。
+- **右键节点菜单**：新建子/同级、复制节点、添加关系…、编辑已有关系（动态列表，最多 8 条，其余提示到侧栏编辑）、重命名（聚焦侧栏标题）、添加资源、隐藏、删除（Del）。
+- **关系编辑**：单击 2D 关系线/关系标签（或右键关系线）打开 `#relationModal`，可改起点/终点/类型/标签/备注、保存或删除；保存/删除走撤销；只读时打开只读；关系视觉有选中高亮。右键节点 →「添加关系…」也可创建（默认选中主节点→下一个节点/选中另一节点）。
+- 新增 `tests/phase6-interactions-smoke.js`（无头 Edge + 临时 data/随机端口）：验证 Shift 多选、选择条、整组拖动、Ctrl+D 复制/内部关系、右键菜单、关系弹窗创建/边点击编辑/保存、Delete 快捷键+确认；0 异常。旧 smoke（context-menu / browser / phase5a / phase5e）回归通过。
+- 真实数据/旧 v3 未触碰；仍显式保存（Ctrl+S）；新的副本/删除/关系编辑均可撤销；不新增库/外网。

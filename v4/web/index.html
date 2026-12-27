@@ -69,11 +69,23 @@
         </div>
       </div>
       <div id="canvasHint">
-        左键拖动节点自由摆放 / 拖到另一节点上可改父级 · 拖动空白平移 · 滚轮缩放 · 右键节点打开菜单 · Ctrl+S 保存
+        左键拖节点/拖到节点改父级 · 拖空白平移 · Shift+拖空白框选 · Shift/Ctrl+点击多选 · 右键节点菜单 · 点关系线编辑 · Ctrl+A 全选 · Del 删除 · Ctrl+D 复制节点 · Ctrl+S 保存
       </div>
+      <div id="selectionBar" class="selection-bar" hidden aria-label="多选节点操作">
+        <span id="selectionCount" class="selection-count"></span>
+        <button id="btnSelDuplicate" class="btn small" title="复制选中的节点（Ctrl+D）">复制节点</button>
+        <button id="btnSelDelete" class="btn small danger" title="删除选中的节点（Delete）">删除…</button>
+        <button id="btnSelClear" class="btn small">取消选择</button>
+        <span class="selection-hint">Shift / Ctrl 点击多选 · Shift 拖空白框选 · Ctrl+A 全选</span>
+      </div>
+      <div id="marqueeBox" class="marquee-box" hidden></div>
       <div id="contextMenu" class="context-menu" hidden>
         <button data-cm="child">新建子节点</button>
         <button data-cm="sibling">新建同级节点</button>
+        <button data-cm="duplicate">复制节点</button>
+        <button data-cm="relation">添加关系…</button>
+        <div id="cmRelationList" class="cm-sublist"></div>
+        <button data-cm="rename">重命名</button>
         <button data-cm="resource">添加资源…</button>
         <button data-cm="hide">在 2D 视图中隐藏</button>
         <button data-cm="delete" class="danger">删除节点…</button>
@@ -654,6 +666,50 @@
     </div>
   </div>
 
+  <!-- Relation quick editor (also opened by clicking a relation edge) -->
+  <div id="relationModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div id="relationModalTitle" class="modal-title">编辑关系</div>
+        <button class="modal-close" data-close="relationModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="row2">
+          <div class="field">
+            <label for="relModalFrom">起点节点</label>
+            <select id="relModalFrom" aria-label="关系起点"></select>
+          </div>
+          <div class="field">
+            <label for="relModalTo">终点节点</label>
+            <select id="relModalTo" aria-label="关系终点"></select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="relModalType">关系类型</label>
+            <select id="relModalType" aria-label="关系类型"></select>
+          </div>
+          <div class="field">
+            <label for="relModalLabel">标签（可选）</label>
+            <input id="relModalLabel" type="text" maxlength="80" placeholder="例如：为什么，做到哪">
+          </div>
+        </div>
+        <div class="field">
+          <label for="relModalNote">备注（可选）</label>
+          <textarea id="relModalNote" rows="3" maxlength="1000" placeholder="可以选择一条关系线打开这个编辑器"></textarea>
+        </div>
+        <div id="relModalError" class="form-errors" hidden></div>
+        <div class="modal-note">点击 2D 关系线 / 关系标签可直接打开；右键节点 → 添加关系。保存/删除都走撤销栈（Ctrl+Z）；只改变逻辑关系，不改导图父子。</div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnRelModalDelete" class="btn small danger">删除关系…</button>
+        <span class="flex1"></span>
+        <button class="btn small" data-close="relationModal">取消</button>
+        <button id="btnRelModalSave" class="btn small primary">保存关系</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Confirm modal -->
   <div id="confirmModal" class="modal" hidden>
     <div class="modal-card narrow">
@@ -1076,7 +1132,7 @@
           <li><b>移动截面</b>：先点击 3D 平面/标签或侧栏列表选中截面（选中高亮 + 手柄）。拖中心手柄或平面本体在约束平面内移动 origin，拖法向箭头（或按住 <code>Shift</code>）沿法向移动；吸附 origin/法向步长；保持 normal/basisU/basisV 与右手系不变，只改 origin；不移动任何节点、不改 pinned；几何成员/交点实时重算；HUD 显示 origin/沿法向距离/厚度；Esc 取消、撤销一致。</li>
           <li><b>旋转截面</b>：选中截面后显示三个旋转环：金色（绕法向 roll）、蓝色（绕 U 轴倾斜）、粉色（绕 V 轴倾斜）；拖动围绕 origin 旋转并正交化保持单位/正交/右手系 <code>U × V = N</code>；角度吸附可选 <code>15°</code>（默认）/ <code>45°</code> / <code>关</code>；HUD 显示角度/法向；退化或非法平面被拒绝并保持原值；不移动节点、不改 pinned；Esc 取消、一次拖动一个撤销条目。侧栏「编辑」弹窗的数值面板保留，拖动结束同步。</li>
           <li><b>快捷键（3D、非输入框/下拉、无弹窗时）</b>：<code>V</code> 浏览 · <code>M</code> 移动节点 · <code>S</code> 移动截面 · <code>E</code> 旋转截面 · <code>F</code> 聚焦选中节点/截面 · <code>Esc</code> 拖动中取消拖动；未拖动时退出当前工具；已在浏览时取消选中 · <code>Ctrl+Z / Ctrl+Y</code> 撤销/重做沿用。移动节点工具下方向键按吸附步长 nudge（XY；<code>Shift+↑/↓</code> 或 <code>PageUp/PageDown</code> 调 Z）。</li>
-          <li><b>数据安全</b>：拖动事务只在拖动结束且值变化时写一次历史；取消/异常/无效操作不写；不自动保存（显式保存/Ctrl+S）；只读禁止所有编辑；不触碰旧 v3 / OneNote / 真实 v4 数据。未做：多选一起移动、独立轴箭头手柄、3D 右键 pinned 快捷菜单（pinned 关联仍在侧栏节点面板操作）。</li>
+          <li><b>数据安全</b>：拖动事务只在拖动结束且值变化时写一次历史；取消/异常/无效操作不写；不自动保存（显式保存/Ctrl+S）；只读禁止所有编辑；不触碰旧 v3 / OneNote / 真实 v4 数据。未做：独立轴箭头手柄、3D 右键 pinned 快捷菜单（pinned 关联仍在侧栏节点面板操作）。2D 多选/复制在后续交互增强中补充。</li>
         </ul>
         <h4>不在 Phase 4 / Phase 5A</h4>
         <p>Phase 4 未做：真正高维坐标/投影、其它 SpatialMap 切换、PDF 内嵌/索引/缩略图、OneNote 连接器、内部空间完整 UI、Section-aware 布局优化（不把截面放进目标函数）、截面 2D 位置手动布局、v3 迁移/修改、多标签协同、自动保存、性能大改、C#/exe。Phase 5A 未做：多选拖动、独立轴箭头手柄、PDF 阅读/索引、OneNote 连接器、关系路径/过程/性能大改（留 5B）。</p>
@@ -1103,8 +1159,16 @@
           <li><b>安全切换</b>：切换/新建/删除空间时自动取消进行中的 3D 拖动、关闭布局预览/截面弹窗/Workspace，并清除不再属于当前空间的截面选中；不会把编辑写到错误空间。空空间显示空场景提示与「初始化当前空间布局」，不自动初始化。</li>
           <li><b>截面与 Workspace</b>：截面弹窗新增「所属空间」选择（新建默认当前空间；编辑可改绑，校验 mapId 存在）；Workspace 只列出/打开当前空间的截面，跨空间截面不参与交点计算；关系端口目标所属截面也只显示同空间截面。</li>
         </ul>
+        <h4>2D 节点交互增强（多选 / 复制 / 右键 / 关系线）</h4>
+        <ul>
+          <li><b>多选</b>：<code>Shift</code> / <code>Ctrl</code>（Mac <code>⌘</code>）+ 点击节点切换选择；<code>Shift</code> + 拖空白框选；<code>Ctrl+A</code> 全选当前可见节点；点击空白或 <code>Esc</code> 清除；底部选择条显示数量与批量操作。</li>
+          <li><b>拖动</b>：单选拖动 / 拖到节点改父级照旧；多选后拖任一选中节点，整组一起移动（仅 2D 位置；不改父级）；一次拖动一个撤销。</li>
+          <li><b>复制节点</b>：<code>Ctrl+D</code>，或右键「复制节点」/选择条按钮；选中节点复制为「标题 副本」，同父级、2D 位置偏移 +36；保留内容/类型/颜色/重点；资源关联复制为同一资源引用；只复制选中节点之间的逻辑关系；不复制外部关系/子节点；副本在 3D 中未放置；一次撤销。</li>
+          <li><b>删除</b>：<code>Delete</code> / <code>Del</code> 删除选中节点（先弹确认；多选按组删除；子节点回退父级、关系/资源关联移除、资源文件不删；一次撤销）。</li>
+          <li><b>关系</b>：单击 2D 关系线/标签打开关系编辑弹窗（可改起点/终点/类型/标签/备注/删除）；右键关系线同样；右键节点 →「添加关系…」或「编辑已有关系」；弹窗的保存/删除都进撤销栈；只读时打开为只读。</li>
+        </ul>
         <h4>快捷键</h4>
-        <p><code>Ctrl+S</code> 保存 · <code>Ctrl+Z</code> 撤销 · <code>Ctrl+Y</code> 重做 · 2D 右键节点打开菜单 · 3D 浏览：左键旋转 / 右键或 Shift 拖动平移 / 滚轮缩放 · 3D 编辑：<code>V</code> 浏览 / <code>M</code> 移动节点 / <code>S</code> 移动截面 / <code>E</code> 旋转截面 / <code>F</code> 聚焦 / <code>Esc</code> 取消或退出工具 / 方向键 nudge（移动节点工具）。</p>
+        <p><code>Ctrl+S</code> 保存 · <code>Ctrl+Z</code> 撤销 · <code>Ctrl+Y</code> 重做 · <code>Ctrl+A</code> 全选可见节点 · <code>Ctrl+D</code> 复制选中节点 · <code>Delete</code> 删除选中节点 · 2D 右键节点打开菜单 · 单击关系线编辑关系 · 3D 浏览：左键旋转 / 右键或 Shift 拖动平移 / 滚轮缩放 · 3D 编辑：<code>V</code> 浏览 / <code>M</code> 移动节点 / <code>S</code> 移动截面 / <code>E</code> 旋转截面 / <code>F</code> 聚焦 / <code>Esc</code> 取消或退出工具 / 方向键 nudge（移动节点工具）。</p>
       </div>
       <div class="modal-foot">
         <span class="flex1"></span>

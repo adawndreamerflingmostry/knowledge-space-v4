@@ -102,6 +102,10 @@
     dirty: false,
     saving: false,
     selectedId: null,
+    selectedIds: new Set(),
+    selectedRelationId: null,
+    relationModal: null,
+    marquee: null,
     collapsed: new Set(),
     history: [],
     future: [],
@@ -701,6 +705,12 @@
   function afterChange() {
     state.activeMapId = M.resolveActiveMapId(state.doc, state.activeMapId);
     if (state.selectedId && !M.findNode(state.doc, state.selectedId)) state.selectedId = null;
+    if (state.relationModal && state.relationModal.relationId && !M.findRelation(state.doc, state.relationModal.relationId)) {
+      $('relationModal').hidden = true;
+      state.relationModal = null;
+      state.selectedRelationId = null;
+    }
+    if (state.selectedRelationId && !M.findRelation(state.doc, state.selectedRelationId)) state.selectedRelationId = null;
     if (state.processes.selectedId && !M.findProcess(state.doc, state.processes.selectedId)) state.processes.selectedId = null;
     if (state.processes.modal && state.processes.modal.mode === 'edit' && state.processes.modal.processId && !M.findProcess(state.doc, state.processes.modal.processId)) {
       closeProcessModal();
@@ -836,6 +846,10 @@
       state.history = [];
       state.future = [];
       state.selectedId = null;
+      state.selectedIds = new Set();
+      state.selectedRelationId = null;
+      state.relationModal = null;
+      state.marquee = null;
       state.activeMapId = M.resolveActiveMapId(state.doc, null);
       state.mapModal = null;
       if ($('mapModal')) $('mapModal').hidden = true;
@@ -999,7 +1013,8 @@
     var procSel = selectedProcess();
     var procPorts = procSel ? processPortNodeSet(procSel) : null;
     state._render.nodeCards.forEach(function (card, id) {
-      card.classList.toggle('selected', state.selectedId === id);
+      card.classList.toggle('selected', !!(state.selectedIds && state.selectedIds.has(id)));
+      card.classList.toggle('primary-selected', state.selectedId === id);
       if (relHl) {
         card.classList.toggle('path-node', relHl.nodes.has(id));
         card.classList.toggle('path-dim', !relHl.nodes.has(id));
@@ -1056,7 +1071,8 @@
       var pathCls = '';
       if (relHl) pathCls = relHl.nodes.has(id) ? ' path-node' : ' path-dim';
       var card = document.createElement('div');
-      card.className = 'node-card type-' + node.type + (state.selectedId === id ? ' selected' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
+      var isSelected = !!(state.selectedIds && state.selectedIds.has(id));
+      card.className = 'node-card type-' + node.type + (isSelected ? ' selected' : '') + (state.selectedId === id ? ' primary-selected' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
       card.dataset.id = id;
       card.style.left = pos.x + 'px';
       card.style.top = pos.y + 'px';
@@ -1134,7 +1150,7 @@
   function edgeSigOf(vis) {
     var hl = state.pathExplore.highlight;
     var ph = hl ? ((hl.nodeIds || []).join(',') + ';' + (hl.relationIds || []).join(',') + ';' + (hl.structureEdgeIds || []).join(',')) : '';
-    return vis.visibleIds.join(',') + '#' + nodeFilterSig() + '#' + (state.perf.effective === 'compact' ? 'c' : 'f') + '#' + ph + '#' +
+    return vis.visibleIds.join(',') + '#' + nodeFilterSig() + '#' + (state.perf.effective === 'compact' ? 'c' : 'f') + '#' + ph + '#' + (state.selectedRelationId || '') + '#' +
       (state.processes.show ? '1' : '0') + (state.processes.showLinks ? '1' : '0') + (state.processes.selectedId || '');
   }
 
@@ -1206,6 +1222,7 @@
       var d = 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y;
       var relCls = '';
       if (relHl) relCls = relHl.rels.has(rel.id) ? ' path-edge' : ' edge-dim';
+      if (state.selectedRelationId === rel.id) relCls = (relCls ? relCls + ' ' : '') + 'rel-selected';
       var attrs = ' d="' + d + '" fill="none" stroke="' + meta.color + '" stroke-width="2" stroke-linecap="round" data-rel-id="' + escHtml(rel.id) + '" data-rel-type="' + escHtml(rel.type) + '" stroke-dasharray="' + (meta.dash || 'none') + '"' + (relCls ? ' class="' + relCls + '"' : '');
       if (meta.arrow === 'end' || meta.arrow === 'both') attrs += ' marker-end="url(#mk-' + rel.type + '-end)"';
       if (meta.arrow === 'both') attrs += ' marker-start="url(#mk-' + rel.type + '-start)"';
@@ -1217,6 +1234,7 @@
         var tx = 0.25 * a.x + 0.5 * mx + 0.25 * b.x;
         var ty = 0.25 * a.y + 0.5 * my + 0.25 * b.y;
         var labelCls = relHl ? (relHl.rels.has(rel.id) ? 'path-edge-label' : 'edge-label-dim') : '';
+        if (state.selectedRelationId === rel.id) labelCls = (labelCls ? labelCls + ' ' : '') + 'rel-selected';
         html.push('<text x="' + tx + '" y="' + (ty - 4) + '" fill="' + meta.color + '" font-size="11" text-anchor="middle" paint-order="stroke" stroke="#0c111c" stroke-width="3" stroke-linejoin="round" data-rel-label="' + escHtml(rel.id) + '"' + (labelCls ? ' class="' + labelCls + '"' : '') + '>' + escHtml(rel.label ? rel.label : meta.label) + '</text>');
       }
     });
@@ -3114,8 +3132,22 @@
     if ($('btnOneNoteOpenPreview')) $('btnOneNoteOpenPreview').addEventListener('click', function () { var p = onenotePreviewPageInfo(); if (p) onenoteOpenPage(p.pageId); });
   }
 
+  function renderSelectionBar() {
+    var bar = $('selectionBar');
+    if (!bar) return;
+    var ids = selectedNodeIdList();
+    var show = state.viewMode === '2d' && !state.workspace.open && ids.length > 0;
+    bar.hidden = !show;
+    if (!show) return;
+    $('selectionCount').textContent = '已选 ' + ids.length + ' 个节点';
+    $('btnSelDuplicate').disabled = state.readonly;
+    $('btnSelDelete').disabled = state.readonly;
+    $('btnSelClear').disabled = false;
+  }
+
   function renderAll() {
     var hr0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+    normalizeSelection();
     var bd = {};
     function mark(k) { bd[k] = Math.round(((window.performance && window.performance.now) ? window.performance.now() : Date.now()) - hr0); }
     refreshPerfState();
@@ -3128,6 +3160,7 @@
     renderProcesses(vis);
     renderEmpty();
     renderDetail();
+    renderSelectionBar();
     renderSearch();
     renderHiddenList();
     renderResourceLibrary();
@@ -3351,7 +3384,7 @@
   }
 
   function anyOverlayOpen() {
-    var ids = ['previewModal', 'pdfReaderModal', 'layoutPreviewModal', 'sectionModal', 'mapModal', 'resourceModal', 'resourceLibraryModal', 'hiddenModal', 'helpModal', 'relocateModal', 'confirmModal', 'onenoteModal', 'processModal'];
+    var ids = ['previewModal', 'pdfReaderModal', 'layoutPreviewModal', 'sectionModal', 'mapModal', 'resourceModal', 'resourceLibraryModal', 'hiddenModal', 'helpModal', 'relocateModal', 'confirmModal', 'onenoteModal', 'processModal', 'relationModal'];
     for (var i = 0; i < ids.length; i += 1) {
       var el = $(ids[i]);
       if (el && !el.hidden) return true;
@@ -5089,8 +5122,55 @@
     applyTransform();
   }
 
-  function selectNode(id, focus) {
+  function selectedNodeIdList() {
+    if (!state.selectedIds) state.selectedIds = new Set();
+    var ids = (state.doc.nodes || []).filter(function (n) { return n && state.selectedIds.has(n.id); }).map(function (n) { return n.id; });
+    if (!ids.length && state.selectedId && M.findNode(state.doc, state.selectedId)) ids = [state.selectedId];
+    return ids;
+  }
+
+  function normalizeSelection() {
+    if (!(state.selectedIds instanceof Set)) state.selectedIds = new Set();
+    var valid = new Set((state.doc.nodes || []).map(function (n) { return n && n.id; }));
+    Array.from(state.selectedIds).forEach(function (id) { if (!valid.has(id)) state.selectedIds.delete(id); });
+    if (!state.selectedId) { state.selectedIds.clear(); return; }
+    if (!valid.has(state.selectedId)) { state.selectedId = null; state.selectedIds.clear(); return; }
+    if (!state.selectedIds.has(state.selectedId)) state.selectedIds = new Set([state.selectedId]);
+  }
+
+  function setSelectedNodes(ids, primary) {
+    var valid = new Set((state.doc.nodes || []).map(function (n) { return n && n.id; }));
+    var list = (ids || []).filter(function (id, i, arr) { return valid.has(id) && arr.indexOf(id) === i; });
+    state.selectedIds = new Set(list);
+    if (primary && state.selectedIds.has(primary)) state.selectedId = primary;
+    else state.selectedId = list.length ? list[list.length - 1] : null;
+  }
+
+  function clearNodeSelection() {
+    state.selectedIds = new Set();
+    state.selectedId = null;
+  }
+
+  function selectNode(id, focus, opts) {
     if (!M.findNode(state.doc, id)) return;
+    if (opts && opts.additive && state.viewMode === '2d' && !state.workspace.open) {
+      if (state.processes.selectedId) state.processes.selectedId = null;
+      if (!(state.selectedIds instanceof Set)) state.selectedIds = new Set();
+      if (state.selectedIds.has(id)) {
+        state.selectedIds.delete(id);
+        if (state.selectedId === id) {
+          var rest = selectedNodeIdList();
+          state.selectedId = rest.length ? rest[rest.length - 1] : null;
+        }
+      } else {
+        state.selectedIds.add(id);
+        state.selectedId = id;
+      }
+      normalizeSelection();
+      renderAll();
+      return;
+    }
+    state.selectedIds = new Set([id]);
     if (state.processes.selectedId) state.processes.selectedId = null;
     if (state.workspace.open) {
       state.selectedId = id;
@@ -5143,22 +5223,125 @@
   }
   function addRoot() { addNodeAndSelect({ title: '新根节点', mapParentId: null }); }
 
-  async function confirmDeleteNode(id) {
-    var node = M.findNode(state.doc, id);
-    if (!node) return;
-    var kids = M.childrenOf(state.doc, id);
-    var rels = M.relationsOfNode(state.doc, id).length;
-    var links = M.linksOfNode(state.doc, id).length;
-    var msg = '删除节点「' + (node.title || id) + '」？\n\n' +
-      '· 节点本身被删除\n' +
-      '· 它的 ' + rels + ' 条关系、' + links + ' 条资源关联被移除\n' +
-      '· ' + kids.length + ' 个子节点回退到' + (node.mapParentId ? '被删节点的父节点' : '顶层') + '\n' +
-      '· 资源本身与外部文件不会被删除\n' +
-      '· 此操作可撤销（Ctrl+Z）';
+  async function confirmDeleteNodes(ids) {
+    var list = (ids || []).filter(function (id, i, arr) { return M.findNode(state.doc, id) && arr.indexOf(id) === i; });
+    if (!list.length) return;
+    var msg;
+    if (list.length === 1) {
+      var id = list[0], node = M.findNode(state.doc, id);
+      var kids = M.childrenOf(state.doc, id);
+      var rels = M.relationsOfNode(state.doc, id).length;
+      var links = M.linksOfNode(state.doc, id).length;
+      msg = '删除节点「' + (node.title || id) + '」？\n\n' +
+        '· 节点本身被删除\n' +
+        '· 它的 ' + rels + ' 条关系、' + links + ' 条资源关联被移除\n' +
+        '· ' + kids.length + ' 个子节点回退到' + (node.mapParentId ? '被删节点的父节点' : '顶层') + '\n' +
+        '· 资源本身与外部文件不会被删除\n' +
+        '· 此操作可撤销（Ctrl+Z）';
+    } else {
+      var relIds = new Set(), childCount = 0;
+      list.forEach(function (nid) {
+        (M.relationsOfNode(state.doc, nid) || []).forEach(function (r) { relIds.add(r.id); });
+        childCount += M.childrenOf(state.doc, nid).filter(function (c) { return list.indexOf(c.id) < 0; }).length;
+      });
+      msg = '删除选中的 ' + list.length + ' 个节点？\n\n' +
+        '· ' + list.length + ' 个节点本身被删除\n' +
+        '· 涉及 ' + relIds.size + ' 条逻辑关系会被移除\n' +
+        '· 这些节点的资源关联被移除（资源与外部文件不删）\n' +
+        '· 未选中的子节点会回退到各自父级/顶层\n' +
+        '· 一次操作可撤销（Ctrl+Z）';
+    }
     var ok = await askConfirm(msg);
     if (!ok) return;
-    var res = commitOp(function (d) { return M.deleteNode(d, id, nowMs()); });
-    if (res) { if (state.selectedId === id) state.selectedId = null; renderAll(); toast('节点已删除（可撤销）', '', 1400); }
+    var res = commitOp(function (d) {
+      var cur = d;
+      for (var i = 0; i < list.length; i += 1) {
+        if (!M.findNode(cur, list[i])) continue;
+        var r = M.deleteNode(cur, list[i], nowMs());
+        if (!r || !r.ok) return r || { ok: false, error: '删除失败' };
+        cur = r.doc;
+      }
+      return { ok: true, doc: cur };
+    });
+    if (!res) return;
+    state.selectedId = null;
+    state.selectedIds = new Set();
+    state.selectedRelationId = null;
+    if (state.relationModal) { $('relationModal').hidden = true; state.relationModal = null; }
+    renderAll();
+    toast(list.length === 1 ? '节点已删除（可撤销）' : ('已删除 ' + list.length + ' 个节点（可撤销）'), '', 1500);
+  }
+
+  function confirmDeleteNode(id) {
+    return confirmDeleteNodes([id]);
+  }
+
+  function duplicateSelectedNodes(ids) {
+    if (!guardEdit()) return;
+    var wanted = new Set(ids && ids.length ? ids : selectedNodeIdList());
+    var sources = (state.doc.nodes || []).filter(function (n) { return wanted.has(n.id); });
+    if (!sources.length) { toast('请先选中要复制的节点', '', 1600); return; }
+    var now = nowMs();
+    var idMap = {};
+    var newIds = [];
+    var res = commitOp(function (doc) {
+      var cur = doc;
+      var layout = M.defaultLayout(cur);
+      for (var i = 0; i < sources.length; i += 1) {
+        var src = sources[i];
+        var pos = (layout && layout.nodes && layout.nodes[src.id]) || { x: 0, y: 0 };
+        var meta = JSON.parse(JSON.stringify(src.metadata || {}));
+        var r = M.addNode(cur, {
+          title: (src.title || '（无标题）') + ' 副本',
+          type: src.type,
+          content: src.content || '',
+          contentFormat: src.contentFormat,
+          mapParentId: src.mapParentId === undefined ? null : src.mapParentId,
+          metadata: meta,
+          x: Math.round(pos.x + 36),
+          y: Math.round(pos.y + 36)
+        }, now);
+        if (!r || !r.ok) return r || { ok: false, error: '复制节点失败' };
+        cur = r.doc;
+        var copyId = cur.nodes[cur.nodes.length - 1].id;
+        idMap[src.id] = copyId;
+        newIds.push(copyId);
+      }
+      // Copy resource links as references to the same resource (never duplicate external files).
+      var links = (doc.nodeResourceLinks || []).slice();
+      for (var li = 0; li < links.length; li += 1) {
+        var srcLink = links[li];
+        var newLinkNode = idMap[srcLink.nodeId];
+        if (!newLinkNode) continue;
+        var lr = M.linkResource(cur, {
+          nodeId: newLinkNode,
+          resourceId: srcLink.resourceId,
+          role: srcLink.role || 'source',
+          isPrimary: srcLink.isPrimary === true,
+          order: srcLink.order
+        }, now);
+        if (!lr || !lr.ok) return lr || { ok: false, error: '复制资源关联失败' };
+        cur = lr.doc;
+      }
+      // Copy only relations whose both endpoints were among the copied nodes.
+      var rels = (doc.relations || []).slice();
+      for (var ri = 0; ri < rels.length; ri += 1) {
+        var rel = rels[ri];
+        if (!idMap[rel.from] || !idMap[rel.to]) continue;
+        var rr = M.addRelation(cur, {
+          from: idMap[rel.from], to: idMap[rel.to], type: rel.type, layer: rel.layer,
+          label: rel.label || '', note: rel.note || '', evidence: rel.evidence || [], style: rel.style || {}, spaceIds: rel.spaceIds || []
+        }, now);
+        if (!rr || !rr.ok) return rr || { ok: false, error: '复制内部关系失败' };
+        cur = rr.doc;
+      }
+      return { ok: true, doc: cur };
+    });
+    if (!res) return;
+    setSelectedNodes(newIds, newIds[newIds.length - 1]);
+    renderAll();
+    if (newIds.length) focusNode(newIds[newIds.length - 1]);
+    toast('已复制 ' + newIds.length + ' 个节点（副本、资源引用、内部关系；可撤销；未自动保存）', 'ok', 2400);
   }
 
   async function confirmDeleteResource(id) {
@@ -6093,7 +6276,25 @@
     if (e.button !== 0) return;
     if (state.readonly) return;
     if (e.target.closest('.collapse-toggle')) return;
+    if (e.shiftKey || e.ctrlKey || e.metaKey) return; // modifier-click toggles selection, never starts a drag
     var id = card.dataset.id;
+    var selected = selectedNodeIdList();
+    if (selected.length > 1 && state.selectedIds && state.selectedIds.has(id)) {
+      var cards = [], orig = {};
+      selected.forEach(function (sid) {
+        var c = state._render.nodeCards ? state._render.nodeCards.get(sid) : null;
+        if (!c) c = document.querySelector('.node-card[data-id="' + sid + '"]');
+        if (!c) return;
+        cards.push(c);
+        orig[sid] = nodeCenter(sid);
+      });
+      if (cards.length > 1) {
+        state.drag = { multi: true, ids: selected, cards: cards, orig: orig, startX: e.clientX, startY: e.clientY, moved: false, card: card };
+        try { card.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        e.preventDefault();
+        return;
+      }
+    }
     var pos = nodeCenter(id);
     state.drag = { id: id, card: card, startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y, moved: false, targetId: null };
     try { card.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
@@ -6141,12 +6342,39 @@
       var dy = (e.clientY - d.startY) / state.view.zoom;
       if (!d.moved && Math.sqrt(dx * dx + dy * dy) * state.view.zoom > 4) {
         d.moved = true;
-        d.card.classList.add('dragging');
+        if (d.multi) d.cards.forEach(function (c) { c.classList.add('dragging'); });
+        else d.card.classList.add('dragging');
       }
       if (d.moved) {
-        d.card.style.left = (d.origX + dx) + 'px';
-        d.card.style.top = (d.origY + dy) + 'px';
-        updateDropTarget(d, e.clientX, e.clientY);
+        if (d.multi) {
+          d.ids.forEach(function (sid) {
+            var c = state._render.nodeCards ? state._render.nodeCards.get(sid) : null;
+            if (!c || !d.orig[sid]) return;
+            c.style.left = (d.orig[sid].x + dx) + 'px';
+            c.style.top = (d.orig[sid].y + dy) + 'px';
+          });
+        } else {
+          d.card.style.left = (d.origX + dx) + 'px';
+          d.card.style.top = (d.origY + dy) + 'px';
+          updateDropTarget(d, e.clientX, e.clientY);
+        }
+      }
+      return;
+    }
+    if (state.marquee) {
+      var m = state.marquee;
+      var mx = e.clientX - m.startX, my = e.clientY - m.startY;
+      if (!m.moved && Math.sqrt(mx * mx + my * my) > 4) m.moved = true;
+      if (m.moved) {
+        var box = $('marqueeBox');
+        var cwRect = $('canvasWrap').getBoundingClientRect();
+        var left = Math.min(m.startX, e.clientX) - cwRect.left;
+        var top = Math.min(m.startY, e.clientY) - cwRect.top;
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+        box.style.width = Math.abs(e.clientX - m.startX) + 'px';
+        box.style.height = Math.abs(e.clientY - m.startY) + 'px';
+        box.hidden = false;
       }
       return;
     }
@@ -6181,15 +6409,52 @@
       if (pres) toast('过程位置已更新（仅 layouts[0].processes；可撤销）', 'ok', 1600);
       return;
     }
+    if (state.marquee) {
+      var m = state.marquee;
+      state.marquee = null;
+      try { $('canvasWrap').releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      $('marqueeBox').hidden = true;
+      state.suppressClick = true;
+      setTimeout(function () { state.suppressClick = false; }, 60);
+      if (!m.moved) { clearNodeSelection(); renderAll(); return; }
+      var x1 = Math.min(m.startX, e.clientX), x2 = Math.max(m.startX, e.clientX);
+      var y1 = Math.min(m.startY, e.clientY), y2 = Math.max(m.startY, e.clientY);
+      var ids = [];
+      document.querySelectorAll('#nodesLayer .node-card').forEach(function (c) {
+        var r = c.getBoundingClientRect();
+        if (r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1) ids.push(c.dataset.id);
+      });
+      setSelectedNodes(ids, ids.length ? ids[ids.length - 1] : null);
+      renderAll();
+      if (ids.length) toast('已框选 ' + ids.length + ' 个节点', '', 1200);
+      return;
+    }
     if (state.drag) {
       var d = state.drag;
       state.drag = null;
       try { d.card.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      d.card.classList.remove('dragging');
+      if (d.multi) d.cards.forEach(function (c) { c.classList.remove('dragging'); });
+      else d.card.classList.remove('dragging');
       document.querySelectorAll('.node-card.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
       if (!d.moved) return;
       state.suppressClick = true;
       setTimeout(function () { state.suppressClick = false; }, 60);
+      if (d.multi) {
+        var mdx = (e.clientX - d.startX) / state.view.zoom;
+        var mdy = (e.clientY - d.startY) / state.view.zoom;
+        var moved = commitOp(function (doc) {
+          var cur = doc;
+          d.ids.forEach(function (sid) {
+            var o = d.orig[sid];
+            if (!o) return;
+            var r = M.setNodePosition(cur, sid, Math.round(o.x + mdx), Math.round(o.y + mdy));
+            if (r && r.ok) cur = r.doc;
+          });
+          return { ok: true, doc: cur };
+        });
+        if (moved) toast('已移动 ' + d.ids.length + ' 个节点（仅 2D 位置；可撤销）', 'ok', 1800);
+        return;
+      }
       if (d.targetId) {
         var res = commitOp(function (doc) { return M.changeParent(doc, d.id, d.targetId, nowMs()); });
         if (res) toast('已改变父节点', 'ok', 1200);
@@ -6206,7 +6471,7 @@
       state.pan = null;
       $('canvasWrap').classList.remove('panning');
       if (!p.moved && p.background) {
-        state.selectedId = null;
+        clearNodeSelection();
         renderAll();
       }
     }
@@ -6215,8 +6480,16 @@
   function onCanvasPointerDown(e) {
     if (e.target.closest('.node-card')) return;
     if (e.target.closest('.process-card')) return;
-    if (e.target.closest('#contextMenu') || e.target.closest('#emptyState')) return;
+    if (e.target.closest('#contextMenu') || e.target.closest('#emptyState') || e.target.closest('#selectionBar')) return;
+    if (e.target.closest('[data-rel-id]') || e.target.closest('[data-rel-label]')) return;
     if (e.button !== 0 && e.button !== 1) return;
+    if (e.shiftKey && e.button === 0) {
+      state.marquee = { startX: e.clientX, startY: e.clientY, moved: false };
+      $('marqueeBox').hidden = true;
+      try { $('canvasWrap').setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      e.preventDefault();
+      return;
+    }
     state.pan = {
       startX: e.clientX, startY: e.clientY,
       origPanX: state.view.panX, origPanY: state.view.panY,
@@ -6244,8 +6517,44 @@
   /* ---------------- context menu ---------------- */
   function openContextMenu(id, clientX, clientY) {
     state.contextNodeId = id;
+    if (!(state.selectedIds instanceof Set)) state.selectedIds = new Set();
+    if (!state.selectedIds.has(id)) state.selectedIds = new Set([id]);
     state.selectedId = id;
     renderAll();
+    var rl = $('cmRelationList');
+    if (rl) {
+      rl.innerHTML = '';
+      var rels = M.relationsOfNode(state.doc, id);
+      if (rels.length) {
+        var lbl = document.createElement('div');
+        lbl.className = 'cm-label';
+        lbl.textContent = '编辑已有关系';
+        rl.appendChild(lbl);
+        rels.slice(0, 8).forEach(function (rel) {
+          var otherId = rel.from === id ? rel.to : rel.from;
+          var other = M.findNode(state.doc, otherId);
+          var b = document.createElement('button');
+          b.setAttribute('data-cm', 'editrel');
+          b.setAttribute('data-rel-id', rel.id);
+          b.textContent = (other ? other.title : otherId) + ' · ' + relMeta(rel.type).label + (rel.label ? '「' + rel.label + '」' : '');
+          rl.appendChild(b);
+        });
+        if (rels.length > 8) {
+          var more = document.createElement('div');
+          more.className = 'cm-label';
+          more.textContent = '还有 ' + (rels.length - 8) + ' 条关系，可在侧栏逻辑关系里编辑';
+          rl.appendChild(more);
+        }
+      }
+    }
+    var selCount = selectedNodeIdList().length;
+    var cm = $('contextMenu');
+    var dupBtn = cm.querySelector('[data-cm="duplicate"]');
+    var delBtn = cm.querySelector('[data-cm="delete"]');
+    var hideBtn = cm.querySelector('[data-cm="hide"]');
+    if (dupBtn) dupBtn.textContent = selCount > 1 ? ('复制选中节点（' + selCount + ' 个）') : '复制节点';
+    if (delBtn) delBtn.textContent = selCount > 1 ? ('删除选中的节点…（Del）') : '删除节点…（Del）';
+    if (hideBtn) hideBtn.textContent = selCount > 1 ? ('隐藏选中的节点') : '在 2D 视图中隐藏';
     var menu = $('contextMenu');
     menu.hidden = false;
     var rect = menu.getBoundingClientRect();
@@ -6255,6 +6564,117 @@
     menu.style.top = Math.max(4, y) + 'px';
   }
   function closeContextMenu() { $('contextMenu').hidden = true; state.contextNodeId = null; }
+
+  /* ---------------- relation quick editor ---------------- */
+  function showRelationModalError(msg) {
+    var el = $('relModalError');
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg || '';
+  }
+
+  function closeRelationModal() {
+    var el = $('relationModal');
+    if (el) el.hidden = true;
+    state.relationModal = null;
+    state.selectedRelationId = null;
+    showRelationModalError('');
+    renderAll();
+  }
+
+  function openRelationEditor(relId) {
+    var rel = M.findRelation(state.doc, relId);
+    if (!rel) { toast('关系不存在（可能已删除）', 'error', 1600); return; }
+    var cm = state.relationModal = { relationId: rel.id, fromId: rel.from, toId: rel.to };
+    var options = state.doc.nodes.map(function (n) { return { value: n.id, label: (n.title || '（无标题）') + ' · ' + n.id }; });
+    fillSelect($('relModalFrom'), options, rel.from);
+    fillSelect($('relModalTo'), options, rel.to);
+    fillSelect($('relModalType'), M.RELATION_TYPES.map(function (t) { return { value: t, label: relMeta(t).label + ' (' + t + ')' }; }), rel.type);
+    $('relModalLabel').value = rel.label || '';
+    $('relModalNote').value = rel.note || '';
+    $('relationModalTitle').textContent = '编辑关系 · ' + relMeta(rel.type).label;
+    $('btnRelModalDelete').hidden = false;
+    $('btnRelModalSave').textContent = '保存关系';
+    state.selectedRelationId = rel.id;
+    var ro = state.readonly;
+    ['relModalFrom', 'relModalTo', 'relModalType', 'relModalLabel', 'relModalNote', 'btnRelModalSave', 'btnRelModalDelete'].forEach(function (id) {
+      var el = $(id); if (el) el.disabled = ro;
+    });
+    showRelationModalError('');
+    $('relationModal').hidden = false;
+    renderAll();
+  }
+
+  function openRelationCreate(fromId, toId) {
+    if (!guardEdit()) return;
+    if (!M.findNode(state.doc, fromId)) { toast('起点节点不存在', 'error', 1600); return; }
+    var others = state.doc.nodes.filter(function (n) { return n.id !== fromId; });
+    if (!others.length) { toast('至少需要两个节点才能建立关系', 'error', 2200); return; }
+    var target = toId && toId !== fromId && M.findNode(state.doc, toId) ? toId : others[0].id;
+    state.relationModal = { relationId: null, fromId: fromId, toId: target };
+    var options = state.doc.nodes.map(function (n) { return { value: n.id, label: (n.title || '（无标题）') + ' · ' + n.id }; });
+    fillSelect($('relModalFrom'), options, fromId);
+    fillSelect($('relModalTo'), options, target);
+    fillSelect($('relModalType'), M.RELATION_TYPES.map(function (t) { return { value: t, label: relMeta(t).label + ' (' + t + ')' }; }), 'supports');
+    $('relModalLabel').value = '';
+    $('relModalNote').value = '';
+    $('relationModalTitle').textContent = '添加关系';
+    $('btnRelModalDelete').hidden = true;
+    $('btnRelModalSave').textContent = '添加关系';
+    state.selectedRelationId = null;
+    var ro = state.readonly;
+    ['relModalFrom', 'relModalTo', 'relModalType', 'relModalLabel', 'relModalNote', 'btnRelModalSave'].forEach(function (id) {
+      var el = $(id); if (el) el.disabled = ro;
+    });
+    showRelationModalError('');
+    $('relationModal').hidden = false;
+    renderAll();
+  }
+
+  function saveRelationModal() {
+    if (!guardEdit()) return;
+    var cm = state.relationModal;
+    if (!cm) return;
+    var from = $('relModalFrom').value, to = $('relModalTo').value;
+    var type = $('relModalType').value, label = $('relModalLabel').value, note = $('relModalNote').value;
+    if (!from || !to) { showRelationModalError('请选择起点和终点节点'); return; }
+    if (from === to) { showRelationModalError('关系不能连接到同一个节点'); return; }
+    var res, relId = cm.relationId;
+    if (relId) {
+      res = commitOp(function (d) { return M.updateRelation(d, relId, { from: from, to: to, type: type, label: label, note: note }, nowMs()); });
+    } else {
+      var beforeIds = new Set((state.doc.relations || []).map(function (r) { return r.id; }));
+      res = commitOp(function (d) { return M.addRelation(d, { from: from, to: to, type: type, label: label, note: note }, nowMs()); });
+      if (res) {
+        var added = (res.doc.relations || []).find(function (r) { return !beforeIds.has(r.id); });
+        if (added) relId = added.id;
+      }
+    }
+    if (!res) return;
+    $('relationModal').hidden = true;
+    state.relationModal = null;
+    state.selectedRelationId = relId || null;
+    showRelationModalError('');
+    renderAll();
+    toast(cm.relationId ? '关系已更新（可撤销）' : '关系已添加（可撤销；未自动保存）', 'ok', 1900);
+  }
+
+  async function deleteRelationFromModal() {
+    if (!guardEdit()) return;
+    var cm = state.relationModal;
+    if (!cm || !cm.relationId) return;
+    var rel = M.findRelation(state.doc, cm.relationId);
+    if (!rel) { closeRelationModal(); return; }
+    var ok = await askConfirm('删除这条关系？\n\n· 只删除逻辑关系，不改节点、父子、资源\n· 可撤销（Ctrl+Z）');
+    if (!ok) return;
+    var res = commitOp(function (d) { return M.deleteRelation(d, cm.relationId); });
+    if (!res) return;
+    $('relationModal').hidden = true;
+    state.relationModal = null;
+    state.selectedRelationId = null;
+    renderAll();
+    toast('关系已删除（可撤销）', '', 1400);
+  }
 
   /* ---------------- event wiring ---------------- */
   function wireEvents() {
@@ -6701,6 +7121,7 @@
         else if (name === 'sectionModal') { $('sectionModal').hidden = true; state.sectionModal = null; }
         else if (name === 'mapModal') closeMapModal();
         else if (name === 'processModal') closeProcessModal();
+        else if (name === 'relationModal') closeRelationModal();
         else { $(name).hidden = true; if (name === 'onenoteModal') state.onenote.open = false; }
       });
     });
@@ -6716,6 +7137,7 @@
     $('previewModal').addEventListener('mousedown', function (e) { if (e.target === $('previewModal')) closePreview(); });
     $('layoutPreviewModal').addEventListener('mousedown', function (e) { if (e.target === $('layoutPreviewModal')) closeLayoutPreview(); });
     $('confirmModal').addEventListener('mousedown', function (e) { if (e.target === $('confirmModal')) resolveConfirm(false); });
+    $('relationModal').addEventListener('mousedown', function (e) { if (e.target === $('relationModal')) closeRelationModal(); });
     $('btnConfirmOk').addEventListener('click', function () { resolveConfirm(true); });
     $('btnConfirmCancel').addEventListener('click', function () { resolveConfirm(false); });
 
@@ -6733,7 +7155,30 @@
       }
       if (state.suppressClick) return;
       var card = e.target.closest('.node-card');
-      if (card) selectNode(card.dataset.id, false);
+      if (card) selectNode(card.dataset.id, false, { additive: !!(e.shiftKey || e.ctrlKey || e.metaKey) });
+    });
+    $('edges').addEventListener('click', function (e) {
+      if (state.suppressClick || state.viewMode !== '2d') return;
+      var rid = null;
+      var relEl = e.target.closest ? e.target.closest('[data-rel-id]') : null;
+      if (relEl) rid = relEl.getAttribute('data-rel-id');
+      if (!rid) {
+        var lbl = e.target.closest ? e.target.closest('[data-rel-label]') : null;
+        if (lbl) rid = lbl.getAttribute('data-rel-label');
+      }
+      if (rid) {
+        e.preventDefault();
+        e.stopPropagation();
+        openRelationEditor(rid);
+      }
+    });
+    $('edges').addEventListener('contextmenu', function (e) {
+      if (state.viewMode !== '2d') return;
+      var relEl = e.target.closest ? e.target.closest('[data-rel-id]') : null;
+      if (!relEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openRelationEditor(relEl.getAttribute('data-rel-id'));
     });
     $('nodesLayer').addEventListener('contextmenu', function (e) {
       var card = e.target.closest('.node-card');
@@ -6747,6 +7192,20 @@
     window.addEventListener('pointercancel', onWindowPointerUp);
     $('canvasWrap').addEventListener('pointerdown', onCanvasPointerDown);
     $('canvasWrap').addEventListener('wheel', onCanvasWheel, { passive: false });
+    $('btnRelModalSave').addEventListener('click', saveRelationModal);
+    $('btnRelModalDelete').addEventListener('click', deleteRelationFromModal);
+    $('btnSelDuplicate').addEventListener('click', function () {
+      var ids = selectedNodeIdList();
+      if (ids.length) duplicateSelectedNodes(ids);
+    });
+    $('btnSelDelete').addEventListener('click', function () {
+      var ids = selectedNodeIdList();
+      if (ids.length) confirmDeleteNodes(ids);
+    });
+    $('btnSelClear').addEventListener('click', function () {
+      clearNodeSelection();
+      renderAll();
+    });
     document.addEventListener('click', function (e) {
       if (!e.target.closest('#contextMenu')) closeContextMenu();
     });
@@ -6766,7 +7225,7 @@
     });
     document.addEventListener('keydown', function (e) {
       var tag = (e.target && e.target.tagName) || '';
-      var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(e.target && e.target.isContentEditable);
       if (e.key === 'Escape' && state.spatialEdit.dragging) {
         e.preventDefault();
         var dc = state.view3d.controller;
@@ -6777,6 +7236,7 @@
       if (e.key === 'Escape') {
         var hadOverlay = anyOverlayOpen();
         closeContextMenu();
+        if (!$('relationModal').hidden) closeRelationModal();
         if (!$('previewModal').hidden) closePreview();
         if (!$('layoutPreviewModal').hidden) closeLayoutPreview();
         if (!$('sectionModal').hidden) { $('sectionModal').hidden = true; state.sectionModal = null; }
@@ -6797,6 +7257,11 @@
             toast('已取消选中', '', 1000);
           }
         }
+        if (!hadOverlay && state.viewMode !== '3d' && !state.workspace.open && selectedNodeIdList().length) {
+          clearNodeSelection();
+          renderAll();
+          toast('已取消选择', '', 1000);
+        }
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -6807,6 +7272,32 @@
       if (typing) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'a') {
+        if (state.viewMode === '2d' && !anyOverlayOpen() && !state.workspace.open) {
+          e.preventDefault();
+          var visAll = M.visibleNodeModel(state.doc, state.collapsed);
+          var allIds = (visAll.visibleIds || []).slice();
+          if (!allIds.length) { toast('当前没有可见节点', '', 1200); return; }
+          setSelectedNodes(allIds, allIds[allIds.length - 1]);
+          renderAll();
+          toast('已全选 ' + allIds.length + ' 个可见节点', '', 1400);
+          return;
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd') {
+        if (!anyOverlayOpen() && !state.workspace.open && selectedNodeIdList().length) {
+          e.preventDefault();
+          duplicateSelectedNodes(selectedNodeIdList());
+          return;
+        }
+      }
+      if ((e.key === 'Delete' || e.key === 'Del') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (!anyOverlayOpen() && !state.workspace.open && !state.drag && !state.marquee && selectedNodeIdList().length) {
+          e.preventDefault();
+          confirmDeleteNodes(selectedNodeIdList());
+          return;
+        }
+      }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && state.viewMode === '3d' && !anyOverlayOpen() && SE) {
         var k = e.key.toLowerCase();
         if (k === 'v' || k === 'm' || k === 's' || k === 'e') {
@@ -6839,15 +7330,30 @@
       if (!btn) return;
       var id = state.contextNodeId;
       var action = btn.getAttribute('data-cm');
+      var relId = btn.getAttribute('data-rel-id');
       closeContextMenu();
       if (!id || !M.findNode(state.doc, id)) return;
-      if (action === 'child') { state.selectedId = id; renderAll(); addChild(); }
-      else if (action === 'sibling') { state.selectedId = id; renderAll(); addSibling(); }
-      else if (action === 'resource') { state.selectedId = id; renderAll(); openResourceModal('new', null, { nodeId: id }); }
+      var actionIds = selectedNodeIdList();
+      if (actionIds.indexOf(id) < 0) actionIds = [id];
+      if (action === 'child') { setSelectedNodes([id], id); renderAll(); addChild(); }
+      else if (action === 'sibling') { setSelectedNodes([id], id); renderAll(); addSibling(); }
+      else if (action === 'duplicate') { duplicateSelectedNodes(actionIds); }
+      else if (action === 'relation') { openRelationCreate(id, actionIds.length === 2 ? (actionIds[0] === id ? actionIds[1] : actionIds[0]) : undefined); }
+      else if (action === 'editrel') { if (relId) openRelationEditor(relId); }
+      else if (action === 'rename') {
+        setSelectedNodes([id], id);
+        renderAll();
+        if ($('nodeTitle')) {
+          $('nodeTitle').scrollIntoView({ block: 'nearest' });
+          $('nodeTitle').focus();
+          $('nodeTitle').select();
+        }
+      }
+      else if (action === 'resource') { setSelectedNodes([id], id); renderAll(); openResourceModal('new', null, { nodeId: id }); }
       else if (action === 'hide') {
-        var res = commitOp(function (d) { return M.hideNodes(d, [id]); });
-        if (res) { if (state.selectedId === id) state.selectedId = null; renderAll(); toast('已隐藏（可在「隐藏节点」恢复）', '', 1600); }
-      } else if (action === 'delete') { confirmDeleteNode(id); }
+        var res = commitOp(function (d) { return M.hideNodes(d, actionIds); });
+        if (res) { clearNodeSelection(); renderAll(); toast('已隐藏 ' + actionIds.length + ' 个节点（可在「隐藏节点」恢复）', '', 1800); }
+      } else if (action === 'delete') { confirmDeleteNodes(actionIds); }
     });
   }
 
