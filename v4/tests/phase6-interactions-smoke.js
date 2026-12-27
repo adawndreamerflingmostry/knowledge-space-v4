@@ -102,7 +102,7 @@ function seed() {
     await ev('document.querySelector("#relationModal .modal-close").click(); return true;'); await sleep(200);
 
     // real mouse click on a relation edge -> editor; change type and label
-    const edgePoint = await ev('const p=document.querySelector("#edges path[data-rel-id=\\"rel1\\"]"); if(!p) return null; const pt=p.getPointAtLength(p.getTotalLength()*0.5); const sp=document.getElementById("edges").createSVGPoint(); sp.x=pt.x; sp.y=pt.y; const q=sp.matrixTransform(p.getScreenCTM()); return {x:q.x,y:q.y};');
+    const edgePoint = await ev('const p=document.querySelector("#edges path[data-rel-id=\\"rel1\\"]"); if(!p) return null; const pt=p.getPointAtLength(p.getTotalLength()*0.5); const sp=document.getElementById("edges").createSVGPoint(); sp.x=pt.x; sp.y=pt.y+5; const q=sp.matrixTransform(p.getScreenCTM()); return {x:q.x,y:q.y};');
     assert(edgePoint, 'relation edge point exists');
     await clickAt(edgePoint.x, edgePoint.y);
     await sleep(250);

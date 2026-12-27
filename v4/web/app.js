@@ -3145,6 +3145,16 @@
     $('btnSelClear').disabled = false;
   }
 
+  function renderRelationZeroHint() {
+    var el = $('relationZeroHint');
+    if (!el) return;
+    var show = state.viewMode === '2d' && !state.workspace.open && (state.doc.nodes || []).length > 0 && (state.doc.relations || []).length === 0;
+    el.hidden = !show;
+    if (show) {
+      el.textContent = '当前没有逻辑关系线（只有父子结构线）· 右键节点 →「添加关系…」建立逻辑关系后，点彩色曲线/标签可编辑；父子结构线不是逻辑关系。';
+    }
+  }
+
   function renderAll() {
     var hr0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
     normalizeSelection();
@@ -3161,6 +3171,7 @@
     renderEmpty();
     renderDetail();
     renderSelectionBar();
+    renderRelationZeroHint();
     renderSearch();
     renderHiddenList();
     renderResourceLibrary();
@@ -6477,11 +6488,37 @@
     }
   }
 
+  function findRelationNearPoint(clientX, clientY, tolerance) {
+    var tol = typeof tolerance === 'number' ? tolerance : 12;
+    var best = null, bestDist = tol;
+    var paths = document.querySelectorAll('#edges path[data-rel-id]');
+    for (var i = 0; i < paths.length; i += 1) {
+      var p = paths[i];
+      var r = p.getBoundingClientRect();
+      if (clientX < r.left - tol || clientX > r.right + tol || clientY < r.top - tol || clientY > r.bottom + tol) continue;
+      var len = 0;
+      try { len = p.getTotalLength(); } catch (_) { len = 0; }
+      if (!len) continue;
+      var m = p.getScreenCTM();
+      if (!m) continue;
+      var samples = 24;
+      for (var j = 0; j <= samples; j += 1) {
+        var pt = p.getPointAtLength(len * j / samples);
+        var sx = m.a * pt.x + m.c * pt.y + m.e;
+        var sy = m.b * pt.x + m.d * pt.y + m.f;
+        var dist = Math.sqrt((sx - clientX) * (sx - clientX) + (sy - clientY) * (sy - clientY));
+        if (dist < bestDist) { bestDist = dist; best = p; }
+      }
+    }
+    return best;
+  }
+
   function onCanvasPointerDown(e) {
     if (e.target.closest('.node-card')) return;
     if (e.target.closest('.process-card')) return;
     if (e.target.closest('#contextMenu') || e.target.closest('#emptyState') || e.target.closest('#selectionBar')) return;
     if (e.target.closest('[data-rel-id]') || e.target.closest('[data-rel-label]')) return;
+    if (e.button === 0 && findRelationNearPoint(e.clientX, e.clientY, 12)) return;
     if (e.button !== 0 && e.button !== 1) return;
     if (e.shiftKey && e.button === 0) {
       state.marquee = { startX: e.clientX, startY: e.clientY, moved: false };
@@ -7179,6 +7216,14 @@
       e.preventDefault();
       e.stopPropagation();
       openRelationEditor(relEl.getAttribute('data-rel-id'));
+    });
+    $('canvasWrap').addEventListener('click', function (e) {
+      if (state.suppressClick || state.viewMode !== '2d' || state.workspace.open) return;
+      if (e.target.closest && e.target.closest('.node-card,.process-card,button,input,select,textarea,a,#selectionBar,#contextMenu,#canvasHint,#emptyState')) return;
+      var near = findRelationNearPoint(e.clientX, e.clientY, 12);
+      if (!near) return;
+      e.preventDefault();
+      openRelationEditor(near.getAttribute('data-rel-id'));
     });
     $('nodesLayer').addEventListener('contextmenu', function (e) {
       var card = e.target.closest('.node-card');
