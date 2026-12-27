@@ -246,6 +246,7 @@ function stopServer(child) {
       await sleep(160);
     }
     async function clickSel(selector) {
+      await ev("if (window.__v4 && window.__v4.ensureSidebarForSelector) window.__v4.ensureSidebarForSelector(" + JSON.stringify(selector) + "); return true;"); await sleep(90);
       const p = await ev("const el=document.querySelector(" + JSON.stringify(selector) + "); if(!el) return null; el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,disabled:!!el.disabled};");
       if (!p) throw new Error('element not found: ' + selector);
       await clickAt(p.x, p.y);

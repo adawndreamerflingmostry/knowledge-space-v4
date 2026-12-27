@@ -848,7 +848,7 @@ input[type="text"]:focus, input[type="search"]:focus, input[type="number"]:focus
   .onenote-tree { max-height: 260px; }
 }
 @media (max-width: 1180px) {
-  #sidebar { width: 330px; flex-basis: 330px; }
+#sidebar { width: 330px; flex-basis: 330px; }
   .brand-sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1106,3 +1106,17 @@ body.perf-compact .node-card.primary-selected { box-shadow: 0 0 0 2px #fff, 0 0 
   .selection-hint { display: none; }
   .selection-bar { bottom: 38px; }
 }
+
+/* ---------------- contextual sidebar tabs (2026-12-27) ---------------- */
+.sidebar-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+  background: rgba(15, 23, 42, .82); border: 1px solid #2b3a56; border-radius: 9px;
+  position: sticky; top: 0; z-index: 8; backdrop-filter: blur(4px);
+}
+.sidebar-tab {
+  flex: 1 0 auto; padding: 4px 8px; min-width: 44px; font-size: 11px; line-height: 1.5;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: #93a4c3; cursor: pointer;
+}
+.sidebar-tab:hover { color: #e2e8f0; background: rgba(91, 140, 255, .10); }
+.sidebar-tab.active { color: #eaf2ff; background: rgba(91, 140, 255, .22); border-color: rgba(147, 197, 253, .45); font-weight: 600; }
+.sidebar-tab:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }

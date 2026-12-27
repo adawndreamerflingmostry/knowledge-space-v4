@@ -222,6 +222,16 @@
         <div id="searchResults" class="search-results"></div>
       </section>
 
+      <div id="sidebarTabs" class="sidebar-tabs" role="tablist" aria-label="右侧边栏模块">
+        <button type="button" class="sidebar-tab active" data-sidebar-tab="detail" role="tab" title="节点详情">节点</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="relations" role="tab" title="关系过滤（2D / 3D）">关系</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="path" role="tab" title="路径探索">路径</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="process" role="tab" title="过程 Processes">过程</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="index" role="tab" title="内容索引 / 全文搜索设置">索引</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="perf" role="tab" title="大图性能模式">性能</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="space" role="tab" title="3D 空间设置（仅 3D）">空间</button>
+      </div>
+
       <section class="panel" id="indexPanel">
         <div class="panel-title">内容索引 · 本地全文搜索</div>
         <div id="indexStats" class="index-stats muted">尚未加载</div>
@@ -1163,6 +1173,8 @@
           <li><b>安全切换</b>：切换/新建/删除空间时自动取消进行中的 3D 拖动、关闭布局预览/截面弹窗/Workspace，并清除不再属于当前空间的截面选中；不会把编辑写到错误空间。空空间显示空场景提示与「初始化当前空间布局」，不自动初始化。</li>
           <li><b>截面与 Workspace</b>：截面弹窗新增「所属空间」选择（新建默认当前空间；编辑可改绑，校验 mapId 存在）；Workspace 只列出/打开当前空间的截面，跨空间截面不参与交点计算；关系端口目标所属截面也只显示同空间截面。</li>
         </ul>
+        <h4>右侧栏：按模块切换</h4>
+        <ul><li>搜索框常驻；下方标签：节点 / 关系 / 路径 / 过程 / 索引 / 性能 / 空间（空间仅 3D）。一次只显示当前模块，不再把索引/过滤/路径/过程/性能全部堆在右侧。</li><li>点击 2D 节点自动切到「节点」；进入 3D 自动切到「空间」；点击顶栏「过程」切到「过程」；索引/性能/关系/路径通过标签切换。</li></ul>
         <h4>2D 节点交互增强（多选 / 复制 / 右键 / 关系线）</h4>
         <ul>
           <li><b>多选</b>：<code>Shift</code> / <code>Ctrl</code>（Mac <code>⌘</code>）+ 点击节点切换选择；<code>Shift</code> + 拖空白框选；<code>Ctrl+A</code> 全选当前可见节点；点击空白或 <code>Esc</code> 清除；底部选择条显示数量与批量操作。</li>

@@ -107,6 +107,7 @@
     relationModal: null,
     relationPick: null,
     parentPick: null,
+    sidebarTab: 'detail',
     marquee: null,
     collapsed: new Set(),
     history: [],
@@ -853,6 +854,7 @@
       state.relationModal = null;
       state.relationPick = null;
       state.parentPick = null;
+      state.sidebarTab = 'detail';
       state.marquee = null;
       state.activeMapId = M.resolveActiveMapId(state.doc, null);
       state.mapModal = null;
@@ -1300,6 +1302,7 @@
   function selectProcess(id) {
     if (id && !M.findProcess(state.doc, id)) return;
     state.processes.selectedId = id || null;
+    if (!state.workspace.open) state.sidebarTab = 'process';
     renderAll();
   }
 
@@ -3151,6 +3154,59 @@
     $('btnSelClear').disabled = false;
   }
 
+  var SIDEBAR_TAB_PANELS = {
+    detail: 'detailPanel',
+    relations: 'relationFilterPanel',
+    path: 'pathPanel',
+    process: 'processPanel',
+    index: 'indexPanel',
+    perf: 'perfPanel',
+    space: 'spatialPanel'
+  };
+
+  function renderSidebarTabs() {
+    var tabs = document.querySelectorAll('#sidebarTabs [data-sidebar-tab]');
+    var allowedSpace = state.viewMode === '3d';
+    Array.prototype.forEach.call(tabs, function (btn) {
+      var tab = btn.getAttribute('data-sidebar-tab');
+      var allowed = tab !== 'space' || allowedSpace;
+      btn.hidden = !allowed;
+      var active = allowed && state.sidebarTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    Object.keys(SIDEBAR_TAB_PANELS).forEach(function (tab) {
+      var panel = $(SIDEBAR_TAB_PANELS[tab]);
+      if (panel) panel.hidden = state.sidebarTab !== tab || (tab === 'space' && !allowedSpace);
+    });
+  }
+
+  function setSidebarTab(tab) {
+    if (!SIDEBAR_TAB_PANELS[tab]) return;
+    if (tab === 'space' && state.viewMode !== '3d') return;
+    state.sidebarTab = tab;
+    renderAll();
+    var sb = $('sidebar');
+    if (sb) sb.scrollTop = 0;
+  }
+
+  function ensureSidebarForSelector(selector) {
+    var el = document.querySelector(selector);
+    if (!el) return false;
+    var panel = el.closest ? el.closest('section.panel') : null;
+    if (!panel) return false;
+    if (!panel.hidden) return true;
+    var tab = null;
+    Object.keys(SIDEBAR_TAB_PANELS).forEach(function (k) {
+      if (SIDEBAR_TAB_PANELS[k] === panel.id) tab = k;
+    });
+    if (!tab) return false;
+    if (tab === 'space' && state.viewMode !== '3d') return false;
+    state.sidebarTab = tab;
+    renderAll();
+    return true;
+  }
+
   function renderRelationZeroHint() {
     var el = $('relationZeroHint');
     if (!el) return;
@@ -3178,6 +3234,7 @@
   function renderAll() {
     var hr0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
     if ((state.relationPick || state.parentPick) && (state.viewMode !== '2d' || state.workspace.open)) { state.relationPick = null; state.parentPick = null; }
+    if (state.sidebarTab === 'space' && state.viewMode !== '3d') state.sidebarTab = 'detail';
     normalizeSelection();
     var bd = {};
     function mark(k) { bd[k] = Math.round(((window.performance && window.performance.now) ? window.performance.now() : Date.now()) - hr0); }
@@ -3201,6 +3258,7 @@
     renderRelationFilterPanel();
     renderPathPanel();
     renderProcessPanel();
+    renderSidebarTabs();
     updatePerfUi();
     if ($('onenoteModal') && !$('onenoteModal').hidden) renderOnenotePanel();
     applyTransform();
@@ -3310,6 +3368,8 @@
     state.workspace.selectedPortNodeId = null;
     if (state.viewMode === mode && !wasWs) return;
     state.viewMode = mode;
+    if (mode === '3d') { if (state.sidebarTab === 'detail') state.sidebarTab = 'space'; }
+    else if (state.sidebarTab === 'space') state.sidebarTab = 'detail';
     applyViewMode();
     var tSwitch = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
     renderAll();
@@ -5200,10 +5260,12 @@
         state.selectedId = id;
       }
       normalizeSelection();
+      if (state.viewMode === '2d' && !state.workspace.open) state.sidebarTab = 'detail';
       renderAll();
       return;
     }
     state.selectedIds = new Set([id]);
+    if (state.viewMode === '2d' && !state.workspace.open) state.sidebarTab = 'detail';
     if (state.processes.selectedId) state.processes.selectedId = null;
     if (state.workspace.open) {
       state.selectedId = id;
@@ -6823,6 +6885,10 @@
   /* ---------------- event wiring ---------------- */
   function wireEvents() {
     // toolbar
+    var sidebarTabButtons = document.querySelectorAll('#sidebarTabs [data-sidebar-tab]');
+    Array.prototype.forEach.call(sidebarTabButtons, function (btn) {
+      btn.addEventListener('click', function () { setSidebarTab(btn.getAttribute('data-sidebar-tab')); });
+    });
     $('btnNewRoot').addEventListener('click', addRoot);
     $('btnEmptyNewRoot').addEventListener('click', addRoot);
     $('btnNewChild').addEventListener('click', addChild);
@@ -7056,6 +7122,8 @@
     // Phase 5D: processes + performance mode (view-only)
     if ($('btnProcesses')) $('btnProcesses').addEventListener('click', function () {
       var panel = $('processPanel');
+      state.sidebarTab = 'process';
+      renderAll();
       if (panel && panel.scrollIntoView) { try { panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } }
       renderProcessPanel();
     });
@@ -7549,6 +7617,8 @@
     undo: undo,
     redo: redo,
     renderAll: renderAll,
+    setSidebarTab: setSidebarTab,
+    ensureSidebarForSelector: ensureSidebarForSelector,
     focusNode: focusNode,
     fitView: fitView,
     nodeCenter: nodeCenter,
