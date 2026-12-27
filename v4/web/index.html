@@ -84,6 +84,8 @@
       <div id="contextMenu" class="context-menu" hidden>
         <button data-cm="child">新建子节点</button>
         <button data-cm="sibling">新建同级节点</button>
+        <button data-cm="parent">改父级…（点击新父节点）</button>
+        <button data-cm="top">设为顶层（无父级）</button>
         <button data-cm="duplicate">复制节点</button>
         <button data-cm="relation">添加关系…</button>
         <div id="cmRelationList" class="cm-sublist"></div>
@@ -1169,6 +1171,7 @@
           <li><b>删除</b>：<code>Delete</code> / <code>Del</code> 删除选中节点（先弹确认；多选按组删除；子节点回退父级、关系/资源关联移除、资源文件不删；一次撤销）。</li>
           <li><b>关系</b>：右键节点 →「添加关系…」→ 点击另一个节点作为终点 → 在弹窗确认类型/标签/备注（无需从列表里挑节点）；Esc 或点空白取消。单击 2D 关系线/标签打开编辑弹窗（可改起点/终点/类型/标签/备注/删除）；右键关系线同样；右键节点还有「编辑已有关系」；弹窗的保存/删除都进撤销栈；只读时打开为只读。</li>
         </ul>
+        <li><b>改父级</b>：右键节点 →「改父级…」→ 点击另一个节点作为新父级（紫色框标记；Esc/空白取消；不能选自己/子孙）；右键还有「设为顶层（无父级）」。侧栏「父节点」下拉与单选拖到目标节点仍可用；多选拖拽只移动不换父级。</li>
         <h4>快捷键</h4>
         <p><code>Ctrl+S</code> 保存 · <code>Ctrl+Z</code> 撤销 · <code>Ctrl+Y</code> 重做 · <code>Ctrl+A</code> 全选可见节点 · <code>Ctrl+D</code> 复制选中节点 · <code>Delete</code> 删除选中节点 · 2D 右键节点打开菜单 · 单击关系线编辑关系 · 3D 浏览：左键旋转 / 右键或 Shift 拖动平移 / 滚轮缩放 · 3D 编辑：<code>V</code> 浏览 / <code>M</code> 移动节点 / <code>S</code> 移动截面 / <code>E</code> 旋转截面 / <code>F</code> 聚焦 / <code>Esc</code> 取消或退出工具 / 方向键 nudge（移动节点工具）。</p>
       </div>

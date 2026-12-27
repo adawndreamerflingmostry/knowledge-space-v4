@@ -104,6 +104,14 @@ function seed() {
     assert.strictEqual(await ev('return __v4.state.relationModal.fromId === "n3" && __v4.state.relationModal.toId === "n1";'), true, 'picked endpoints prefilled');
     await ev('document.querySelector("#relationModal .modal-close").click(); return true;'); await sleep(200);
 
+    // change parent by right-click -> pick target node (no dropdown)
+    await rightClickSel('.node-card[data-id="n3"]');
+    await ev('document.querySelector("#contextMenu [data-cm=parent]").click(); return true;'); await sleep(200);
+    assert.strictEqual(await ev('return !!__v4.state.parentPick && __v4.state.parentPick.fromId === "n3";'), true, 'parent pick mode starts');
+    await clickSel('.node-card[data-id="n2"]'); await sleep(250);
+    assert.strictEqual(await ev('return __v4.state.doc.nodes.find(n=>n.id==="n3").mapParentId;'), 'n2', 'parent changed by clicking target');
+    assert.strictEqual(await ev('return __v4.state.parentPick;'), null, 'parent pick cleared');
+
     // real mouse click on a relation edge -> editor; change type and label
     const edgePoint = await ev('const p=document.querySelector("#edges path[data-rel-id=\\"rel1\\"]"); if(!p) return null; const pt=p.getPointAtLength(p.getTotalLength()*0.5); const sp=document.getElementById("edges").createSVGPoint(); sp.x=pt.x; sp.y=pt.y+5; const q=sp.matrixTransform(p.getScreenCTM()); return {x:q.x,y:q.y};');
     assert(edgePoint, 'relation edge point exists');

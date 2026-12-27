@@ -106,6 +106,7 @@
     selectedRelationId: null,
     relationModal: null,
     relationPick: null,
+    parentPick: null,
     marquee: null,
     collapsed: new Set(),
     history: [],
@@ -851,6 +852,7 @@
       state.selectedRelationId = null;
       state.relationModal = null;
       state.relationPick = null;
+      state.parentPick = null;
       state.marquee = null;
       state.activeMapId = M.resolveActiveMapId(state.doc, null);
       state.mapModal = null;
@@ -1018,6 +1020,7 @@
       card.classList.toggle('selected', !!(state.selectedIds && state.selectedIds.has(id)));
       card.classList.toggle('primary-selected', state.selectedId === id);
       card.classList.toggle('relation-source', !!(state.relationPick && state.relationPick.fromId === id));
+      card.classList.toggle('parent-source', !!(state.parentPick && state.parentPick.fromId === id));
       if (relHl) {
         card.classList.toggle('path-node', relHl.nodes.has(id));
         card.classList.toggle('path-dim', !relHl.nodes.has(id));
@@ -1075,7 +1078,7 @@
       if (relHl) pathCls = relHl.nodes.has(id) ? ' path-node' : ' path-dim';
       var card = document.createElement('div');
       var isSelected = !!(state.selectedIds && state.selectedIds.has(id));
-      card.className = 'node-card type-' + node.type + (isSelected ? ' selected' : '') + (state.selectedId === id ? ' primary-selected' : '') + (state.relationPick && state.relationPick.fromId === id ? ' relation-source' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
+      card.className = 'node-card type-' + node.type + (isSelected ? ' selected' : '') + (state.selectedId === id ? ' primary-selected' : '') + (state.relationPick && state.relationPick.fromId === id ? ' relation-source' : '') + (state.parentPick && state.parentPick.fromId === id ? ' parent-source' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
       card.dataset.id = id;
       card.style.left = pos.x + 'px';
       card.style.top = pos.y + 'px';
@@ -3160,19 +3163,21 @@
 
   function renderRelationPickUi() {
     var el = $('relationPickHint');
-    var pick = state.relationPick;
+    var pick = state.relationPick || state.parentPick;
     document.body.classList.toggle('relation-picking', !!pick);
     if (!el) return;
     el.hidden = !pick;
     if (pick) {
       var from = M.findNode(state.doc, pick.fromId);
-      el.textContent = '添加关系：起点「' + ((from && from.title) || pick.fromId) + '」→ 点击画布上的另一个节点作为终点；Esc / 点击空白取消';
+      var fromText = (from && from.title) || pick.fromId;
+      if (state.parentPick) el.textContent = '改父级：「' + fromText + '」→ 点击画布上的另一个节点作为新父级；Esc / 点击空白取消';
+      else el.textContent = '添加关系：起点「' + fromText + '」→ 点击画布上的另一个节点作为终点；Esc / 点击空白取消';
     }
   }
 
   function renderAll() {
     var hr0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
-    if (state.relationPick && (state.viewMode !== '2d' || state.workspace.open)) state.relationPick = null;
+    if ((state.relationPick || state.parentPick) && (state.viewMode !== '2d' || state.workspace.open)) { state.relationPick = null; state.parentPick = null; }
     normalizeSelection();
     var bd = {};
     function mark(k) { bd[k] = Math.round(((window.performance && window.performance.now) ? window.performance.now() : Date.now()) - hr0); }
@@ -6303,7 +6308,7 @@
     if (!card) return;
     if (e.button !== 0) return;
     if (state.readonly) return;
-    if (state.relationPick) return;
+    if (state.relationPick || state.parentPick) return;
     if (e.target.closest('.collapse-toggle')) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) return; // modifier-click toggles selection, never starts a drag
     var id = card.dataset.id;
@@ -6536,6 +6541,7 @@
     if (e.target.closest('.process-card')) return;
     if (e.target.closest('#contextMenu') || e.target.closest('#emptyState') || e.target.closest('#selectionBar')) return;
     if (state.relationPick) { cancelRelationPick(); return; }
+    if (state.parentPick) { cancelParentPick(); return; }
     if (e.target.closest('[data-rel-id]') || e.target.closest('[data-rel-label]')) return;
     if (e.button === 0 && findRelationNearPoint(e.clientX, e.clientY, 12)) return;
     if (e.button !== 0 && e.button !== 1) return;
@@ -6573,6 +6579,7 @@
   /* ---------------- context menu ---------------- */
   function openContextMenu(id, clientX, clientY) {
     if (state.relationPick) state.relationPick = null;
+    if (state.parentPick) state.parentPick = null;
     state.contextNodeId = id;
     if (!(state.selectedIds instanceof Set)) state.selectedIds = new Set();
     if (!state.selectedIds.has(id)) state.selectedIds = new Set([id]);
@@ -6716,6 +6723,56 @@
     state.relationPick = null;
     renderAll();
     openRelationCreate(fromId, toId);
+  }
+
+  function cancelParentPick(silent) {
+    if (!state.parentPick) return;
+    state.parentPick = null;
+    renderAll();
+    if (!silent) toast('已取消改父级', '', 1200);
+  }
+
+  function startParentPick(fromId) {
+    if (!guardEdit()) return;
+    var node = M.findNode(state.doc, fromId);
+    if (!node) { toast('节点不存在', 'error', 1600); return; }
+    state.parentPick = { fromId: fromId };
+    state.relationPick = null;
+    state.relationModal = null;
+    state.selectedRelationId = null;
+    setSelectedNodes([fromId], fromId);
+    renderAll();
+    var old = node.mapParentId ? (M.findNode(state.doc, node.mapParentId) || {}).title : '顶层（无父级）';
+    toast('改父级：「' + (node.title || fromId) + '」当前在「' + old + '」下；点击另一个节点作为新父级；Esc/空白取消', 'ok', 3600);
+  }
+
+  function completeParentPick(toId) {
+    var pick = state.parentPick;
+    if (!pick) return;
+    var node = M.findNode(state.doc, pick.fromId);
+    var target = M.findNode(state.doc, toId);
+    if (!node) { cancelParentPick(true); return; }
+    if (!target) { cancelParentPick(); return; }
+    if (toId === pick.fromId) { toast('不能把节点设为自己的父级', '', 1800); return; }
+    if (M.isDescendant(state.doc, pick.fromId, toId)) { toast('不能把节点移动到自己的子孙节点下（会形成循环）', 'error', 2400); return; }
+    if (node.mapParentId === toId) { toast('它已经在这个父节点下了', '', 1600); state.parentPick = null; renderAll(); return; }
+    var res = commitOp(function (d) { return M.changeParent(d, pick.fromId, toId, nowMs()); });
+    if (!res) return;
+    state.parentPick = null;
+    renderAll();
+    toast('父级已改为「' + (target.title || toId) + '」（可撤销；未自动保存）', 'ok', 2000);
+  }
+
+  function moveNodeToTop(id) {
+    if (!guardEdit()) return;
+    var node = M.findNode(state.doc, id);
+    if (!node) return;
+    if (node.mapParentId === null || node.mapParentId === undefined) { toast('它已经是顶层节点', '', 1400); return; }
+    var res = commitOp(function (d) { return M.changeParent(d, id, null, nowMs()); });
+    if (!res) return;
+    state.parentPick = null;
+    renderAll();
+    toast('已移到顶层（无父节点；可撤销；未自动保存）', 'ok', 2000);
   }
 
   function saveRelationModal() {
@@ -7247,6 +7304,13 @@
         completeRelationPick(pickCard.dataset.id);
         return;
       }
+      if (state.parentPick) {
+        var parentPickCard = e.target.closest('.node-card');
+        if (!parentPickCard) return;
+        e.preventDefault();
+        completeParentPick(parentPickCard.dataset.id);
+        return;
+      }
       if (state.suppressClick) return;
       var card = e.target.closest('.node-card');
       if (card) selectNode(card.dataset.id, false, { additive: !!(e.shiftKey || e.ctrlKey || e.metaKey) });
@@ -7338,6 +7402,11 @@
       if (e.key === 'Escape' && state.relationPick) {
         e.preventDefault();
         cancelRelationPick();
+        return;
+      }
+      if (e.key === 'Escape' && state.parentPick) {
+        e.preventDefault();
+        cancelParentPick();
         return;
       }
       if (e.key === 'Escape') {
@@ -7444,6 +7513,8 @@
       if (actionIds.indexOf(id) < 0) actionIds = [id];
       if (action === 'child') { setSelectedNodes([id], id); renderAll(); addChild(); }
       else if (action === 'sibling') { setSelectedNodes([id], id); renderAll(); addSibling(); }
+      else if (action === 'parent') { startParentPick(id); }
+      else if (action === 'top') { setSelectedNodes([id], id); renderAll(); moveNodeToTop(id); }
       else if (action === 'duplicate') { duplicateSelectedNodes(actionIds); }
       else if (action === 'relation') { startRelationPick(id); }
       else if (action === 'editrel') { if (relId) openRelationEditor(relId); }
