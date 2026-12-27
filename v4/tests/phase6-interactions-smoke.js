@@ -101,11 +101,14 @@ function seed() {
     await ev('document.querySelector("#btnRelModalDelete").disabled; return true;');
     await ev('document.querySelector("#relationModal .modal-close").click(); return true;'); await sleep(200);
 
-    // click a relation edge -> editor; change type and label
-    await ev('const p=document.querySelector("#edges path[data-rel-id]"); if(!p) return "no-edge"; p.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window})); return "clicked";');
+    // real mouse click on a relation edge -> editor; change type and label
+    const edgePoint = await ev('const p=document.querySelector("#edges path[data-rel-id=\\"rel1\\"]"); if(!p) return null; const pt=p.getPointAtLength(p.getTotalLength()*0.5); const sp=document.getElementById("edges").createSVGPoint(); sp.x=pt.x; sp.y=pt.y; const q=sp.matrixTransform(p.getScreenCTM()); return {x:q.x,y:q.y};');
+    assert(edgePoint, 'relation edge point exists');
+    await clickAt(edgePoint.x, edgePoint.y);
     await sleep(250);
     assert.strictEqual(await ev('return !document.getElementById("relationModal").hidden;'), true, 'edge click opens relation modal');
     const rid = await ev('return __v4.state.relationModal.relationId;');
+    assert.strictEqual(rid, 'rel1', 'click selects the relation under the mouse');
     await ev('document.getElementById("relModalType").value="contradicts"; document.getElementById("relModalLabel").value="改标签"; document.getElementById("btnRelModalSave").click(); return true;'); await sleep(300);
     assert.strictEqual(await ev('return __v4.state.doc.relations.find(r=>r.id===' + JSON.stringify(rid) + ').type;'), 'contradicts', 'relation type updated');
     assert.strictEqual(await ev('return document.getElementById("relationModal").hidden;'), true, 'relation modal closed after save');

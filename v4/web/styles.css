@@ -1048,6 +1048,10 @@ body.perf-compact .node-card.primary-selected { box-shadow: 0 0 0 2px #fff, 0 0 
 }
 
 #edges path[data-rel-id], #edges text[data-rel-label] { cursor: pointer; }
+/* #edges is pointer-events:none so tree/process edges don't block the canvas.
+   Relation paths/labels must opt back in so a real mouse click can edit them. */
+#edges path[data-rel-id] { pointer-events: stroke; }
+#edges text[data-rel-label] { pointer-events: painted; }
 #edges path[data-rel-id]:hover { stroke-width: 4; filter: drop-shadow(0 0 4px rgba(186, 214, 255, .65)); }
 #edges text[data-rel-label]:hover { fill: #fff !important; }
 #edges path.rel-selected { stroke-width: 3.6; filter: drop-shadow(0 0 5px rgba(186, 214, 255, .8)); }
