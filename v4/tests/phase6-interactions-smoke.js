@@ -97,8 +97,11 @@ function seed() {
     assert.strictEqual(await ev('return !!document.querySelector("#contextMenu [data-cm=duplicate]");'), true, 'duplicate option');
     assert.ok(await ev('return document.querySelectorAll("#cmRelationList button[data-cm=editrel]").length;') >= 1, 'existing relation options');
     await ev('document.querySelector("#contextMenu [data-cm=relation]").click(); return true;'); await sleep(250);
-    assert.strictEqual(await ev('return !document.getElementById("relationModal").hidden && !__v4.state.relationModal.relationId;'), true, 'create relation modal');
-    await ev('document.querySelector("#btnRelModalDelete").disabled; return true;');
+    assert.strictEqual(await ev('return !!__v4.state.relationPick && __v4.state.relationPick.fromId === "n3";'), true, 'pick mode starts at n3');
+    assert.strictEqual(await ev('return !document.getElementById("relationPickHint").hidden;'), true, 'pick hint visible');
+    await clickSel('.node-card[data-id="n1"]'); await sleep(250);
+    assert.strictEqual(await ev('return !document.getElementById("relationModal").hidden && !__v4.state.relationModal.relationId;'), true, 'click target opens create relation modal');
+    assert.strictEqual(await ev('return __v4.state.relationModal.fromId === "n3" && __v4.state.relationModal.toId === "n1";'), true, 'picked endpoints prefilled');
     await ev('document.querySelector("#relationModal .modal-close").click(); return true;'); await sleep(200);
 
     // real mouse click on a relation edge -> editor; change type and label

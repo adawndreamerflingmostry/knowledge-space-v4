@@ -1049,6 +1049,26 @@ body.perf-compact .node-card.primary-selected { box-shadow: 0 0 0 2px #fff, 0 0 
   box-shadow: 0 4px 16px rgba(0, 0, 0, .35); pointer-events: none; text-align: center;
 }
 
+.relation-pick-hint {
+  position: absolute; left: 50%; top: 16px; transform: translateX(-50%);
+  z-index: 30; max-width: min(720px, calc(100% - 32px));
+  padding: 8px 14px; border: 1px solid #7dd3fc; border-radius: 9px;
+  background: rgba(10, 30, 48, .96); color: #e0f2fe; font-size: 12px; line-height: 1.5;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .5); text-align: center; pointer-events: none;
+}
+.relation-picking #canvasWrap, .relation-picking .node-card { cursor: crosshair !important; }
+.node-card.relation-source {
+  border-color: #7dd3fc !important;
+  box-shadow: 0 0 0 2px rgba(125, 211, 252, .9), 0 0 24px rgba(125, 211, 252, .35) !important;
+  z-index: 6;
+}
+.node-card.relation-source::after {
+  content: "关系起点";
+  position: absolute; right: 8px; top: -18px; font-size: 10px; line-height: 14px;
+  padding: 1px 5px; border-radius: 4px; background: #0c4a6e; color: #e0f2fe; border: 1px solid #38bdf8;
+  white-space: nowrap;
+}
+
 .marquee-box {
   position: absolute; z-index: 23; pointer-events: none;
   border: 1px dashed #8bb4ff; background: rgba(91, 140, 255, .14);

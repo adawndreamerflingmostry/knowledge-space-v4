@@ -105,6 +105,7 @@
     selectedIds: new Set(),
     selectedRelationId: null,
     relationModal: null,
+    relationPick: null,
     marquee: null,
     collapsed: new Set(),
     history: [],
@@ -849,6 +850,7 @@
       state.selectedIds = new Set();
       state.selectedRelationId = null;
       state.relationModal = null;
+      state.relationPick = null;
       state.marquee = null;
       state.activeMapId = M.resolveActiveMapId(state.doc, null);
       state.mapModal = null;
@@ -1015,6 +1017,7 @@
     state._render.nodeCards.forEach(function (card, id) {
       card.classList.toggle('selected', !!(state.selectedIds && state.selectedIds.has(id)));
       card.classList.toggle('primary-selected', state.selectedId === id);
+      card.classList.toggle('relation-source', !!(state.relationPick && state.relationPick.fromId === id));
       if (relHl) {
         card.classList.toggle('path-node', relHl.nodes.has(id));
         card.classList.toggle('path-dim', !relHl.nodes.has(id));
@@ -1072,7 +1075,7 @@
       if (relHl) pathCls = relHl.nodes.has(id) ? ' path-node' : ' path-dim';
       var card = document.createElement('div');
       var isSelected = !!(state.selectedIds && state.selectedIds.has(id));
-      card.className = 'node-card type-' + node.type + (isSelected ? ' selected' : '') + (state.selectedId === id ? ' primary-selected' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
+      card.className = 'node-card type-' + node.type + (isSelected ? ' selected' : '') + (state.selectedId === id ? ' primary-selected' : '') + (state.relationPick && state.relationPick.fromId === id ? ' relation-source' : '') + (node.metadata && node.metadata.emphasis ? ' emphasis' : '') + pathCls + (procPorts && procPorts.has(id) ? ' process-port' : '');
       card.dataset.id = id;
       card.style.left = pos.x + 'px';
       card.style.top = pos.y + 'px';
@@ -3151,12 +3154,25 @@
     var show = state.viewMode === '2d' && !state.workspace.open && (state.doc.nodes || []).length > 0 && (state.doc.relations || []).length === 0;
     el.hidden = !show;
     if (show) {
-      el.textContent = '当前没有逻辑关系线（只有父子结构线）· 右键节点 →「添加关系…」建立逻辑关系后，点彩色曲线/标签可编辑；父子结构线不是逻辑关系。';
+      el.textContent = '当前没有逻辑关系线（只有父子结构线）· 右键节点 →「添加关系…」→ 点另一个节点 → 确认关系类型；建立后点彩色曲线/标签可编辑。父子线不是逻辑关系。';
+    }
+  }
+
+  function renderRelationPickUi() {
+    var el = $('relationPickHint');
+    var pick = state.relationPick;
+    document.body.classList.toggle('relation-picking', !!pick);
+    if (!el) return;
+    el.hidden = !pick;
+    if (pick) {
+      var from = M.findNode(state.doc, pick.fromId);
+      el.textContent = '添加关系：起点「' + ((from && from.title) || pick.fromId) + '」→ 点击画布上的另一个节点作为终点；Esc / 点击空白取消';
     }
   }
 
   function renderAll() {
     var hr0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+    if (state.relationPick && (state.viewMode !== '2d' || state.workspace.open)) state.relationPick = null;
     normalizeSelection();
     var bd = {};
     function mark(k) { bd[k] = Math.round(((window.performance && window.performance.now) ? window.performance.now() : Date.now()) - hr0); }
@@ -3172,6 +3188,7 @@
     renderDetail();
     renderSelectionBar();
     renderRelationZeroHint();
+    renderRelationPickUi();
     renderSearch();
     renderHiddenList();
     renderResourceLibrary();
@@ -6286,6 +6303,7 @@
     if (!card) return;
     if (e.button !== 0) return;
     if (state.readonly) return;
+    if (state.relationPick) return;
     if (e.target.closest('.collapse-toggle')) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) return; // modifier-click toggles selection, never starts a drag
     var id = card.dataset.id;
@@ -6517,6 +6535,7 @@
     if (e.target.closest('.node-card')) return;
     if (e.target.closest('.process-card')) return;
     if (e.target.closest('#contextMenu') || e.target.closest('#emptyState') || e.target.closest('#selectionBar')) return;
+    if (state.relationPick) { cancelRelationPick(); return; }
     if (e.target.closest('[data-rel-id]') || e.target.closest('[data-rel-label]')) return;
     if (e.button === 0 && findRelationNearPoint(e.clientX, e.clientY, 12)) return;
     if (e.button !== 0 && e.button !== 1) return;
@@ -6553,6 +6572,7 @@
 
   /* ---------------- context menu ---------------- */
   function openContextMenu(id, clientX, clientY) {
+    if (state.relationPick) state.relationPick = null;
     state.contextNodeId = id;
     if (!(state.selectedIds instanceof Set)) state.selectedIds = new Set();
     if (!state.selectedIds.has(id)) state.selectedIds = new Set([id]);
@@ -6666,6 +6686,36 @@
     showRelationModalError('');
     $('relationModal').hidden = false;
     renderAll();
+  }
+
+  function cancelRelationPick(silent) {
+    if (!state.relationPick) return;
+    state.relationPick = null;
+    renderAll();
+    if (!silent) toast('已取消添加关系', '', 1200);
+  }
+
+  function startRelationPick(fromId) {
+    if (!guardEdit()) return;
+    if (!M.findNode(state.doc, fromId)) { toast('起点节点不存在', 'error', 1600); return; }
+    if (state.doc.nodes.length < 2) { toast('至少需要两个节点才能建立关系', 'error', 2200); return; }
+    state.relationPick = { fromId: fromId };
+    state.relationModal = null;
+    state.selectedRelationId = null;
+    setSelectedNodes([fromId], fromId);
+    renderAll();
+    toast('已选择起点「' + ((M.findNode(state.doc, fromId) || {}).title || fromId) + '」：点击另一个节点作为终点；Esc 取消', 'ok', 3200);
+  }
+
+  function completeRelationPick(toId) {
+    var pick = state.relationPick;
+    if (!pick) return;
+    if (!toId || !M.findNode(state.doc, toId)) { cancelRelationPick(); return; }
+    if (toId === pick.fromId) { toast('请选择另一个节点作为终点（不能连到自己）', '', 1800); return; }
+    var fromId = pick.fromId;
+    state.relationPick = null;
+    renderAll();
+    openRelationCreate(fromId, toId);
   }
 
   function saveRelationModal() {
@@ -7190,6 +7240,13 @@
         renderAll();
         return;
       }
+      if (state.relationPick) {
+        var pickCard = e.target.closest('.node-card');
+        if (!pickCard) return;
+        e.preventDefault();
+        completeRelationPick(pickCard.dataset.id);
+        return;
+      }
       if (state.suppressClick) return;
       var card = e.target.closest('.node-card');
       if (card) selectNode(card.dataset.id, false, { additive: !!(e.shiftKey || e.ctrlKey || e.metaKey) });
@@ -7278,6 +7335,11 @@
         return;
       }
       if (state.spatialEdit.dragging) return;
+      if (e.key === 'Escape' && state.relationPick) {
+        e.preventDefault();
+        cancelRelationPick();
+        return;
+      }
       if (e.key === 'Escape') {
         var hadOverlay = anyOverlayOpen();
         closeContextMenu();
@@ -7383,7 +7445,7 @@
       if (action === 'child') { setSelectedNodes([id], id); renderAll(); addChild(); }
       else if (action === 'sibling') { setSelectedNodes([id], id); renderAll(); addSibling(); }
       else if (action === 'duplicate') { duplicateSelectedNodes(actionIds); }
-      else if (action === 'relation') { openRelationCreate(id, actionIds.length === 2 ? (actionIds[0] === id ? actionIds[1] : actionIds[0]) : undefined); }
+      else if (action === 'relation') { startRelationPick(id); }
       else if (action === 'editrel') { if (relId) openRelationEditor(relId); }
       else if (action === 'rename') {
         setSelectedNodes([id], id);
