@@ -119,6 +119,18 @@
     processDrag: null,
     pan: null,
     suppressClick: false,
+    touch: {
+      points: new Map(),
+      pinch: null,
+      singlePan: null,
+      longTimer: null,
+      longFired: false,
+      suppressDrag: false,
+      pinchSession: false,
+      suppressTimer: null,
+      menuGuardUntil: 0,
+      longReleaseGuardUntil: 0
+    },
     contextNodeId: null,
     resourceCtx: null,
     resourceStatus: {},
@@ -899,6 +911,7 @@
       state.workspace.portInfo = null;
       state.workspace.selectedPortNodeId = null;
       state.workspace.fitPending = true;
+      resetTouchState();
       if ($('layoutPreviewModal')) $('layoutPreviewModal').hidden = true;
       if ($('sectionModal')) $('sectionModal').hidden = true;
       if (state.pdfReader) state.pdfReader.close();
@@ -1672,7 +1685,237 @@
       toast('过程已删除（可撤销）', 'ok', 1400);
     }
   }
+  /* ---------------- Phase 7: touch gestures (2D canvas) ---------------- */
+  function isTouchExcludedTarget(target) {
+    return !!(target && target.closest && target.closest('button,input,select,textarea,a,#contextMenu,#selectionBar,#emptyState,#canvasHint,[contenteditable]'));
+  }
+  function clearTouchLongPress() {
+    var t = state.touch;
+    if (t.longTimer) { clearTimeout(t.longTimer); t.longTimer = null; }
+  }
+  function suppressClicksFor(ms) {
+    var t = state.touch;
+    if (t.suppressTimer) { clearTimeout(t.suppressTimer); t.suppressTimer = null; }
+    state.suppressClick = true;
+    t.suppressTimer = setTimeout(function () {
+      t.suppressTimer = null;
+      state.suppressClick = false;
+    }, ms || 400);
+  }
+  /* Cancel in-progress drags/pans/marquee without committing (visuals restored, doc untouched). */
+  function cancelTouchDragState() {
+    if (state.drag) {
+      var d = state.drag;
+      state.drag = null;
+      if (d.multi) {
+        (d.cards || []).forEach(function (c) {
+          var o = d.orig && d.orig[c.dataset.id];
+          if (o) { c.style.left = o.x + 'px'; c.style.top = o.y + 'px'; }
+          c.classList.remove('dragging');
+        });
+      } else if (d.card) {
+        d.card.style.left = d.origX + 'px';
+        d.card.style.top = d.origY + 'px';
+        d.card.classList.remove('dragging');
+      }
+      document.querySelectorAll('.node-card.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
+    }
+    if (state.processDrag) {
+      var pd = state.processDrag;
+      state.processDrag = null;
+      if (pd.card) {
+        pd.card.style.left = pd.origX + 'px';
+        pd.card.style.top = pd.origY + 'px';
+        pd.card.classList.remove('dragging');
+      }
+    }
+    if (state.marquee) {
+      state.marquee = null;
+      if ($('marqueeBox')) $('marqueeBox').hidden = true;
+    }
+    if (state.pan) {
+      state.pan = null;
+      $('canvasWrap').classList.remove('panning');
+    }
+  }
+  function touchMetrics2D() {
+    var entries = Array.from(state.touch.points.entries()).slice(0, 2);
+    var a = entries[0][1], b = entries[1][1];
+    var rect = $('canvasWrap').getBoundingClientRect();
+    return {
+      dist: Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)),
+      midX: (a.x + b.x) / 2 - rect.left,
+      midY: (a.y + b.y) / 2 - rect.top
+    };
+  }
+  function startTouchPinch() {
+    var t = state.touch;
+    clearTouchLongPress();
+    cancelTouchDragState();
+    t.pinchSession = true;
+    t.suppressDrag = true;
+    t.singlePan = null;
+    var m = touchMetrics2D();
+    if (m.dist < 8) { t.pinch = null; return; }
+    t.pinch = {
+      startDist: m.dist,
+      startZoom: state.view.zoom,
+      startPanX: state.view.panX,
+      startPanY: state.view.panY,
+      startMidX: m.midX,
+      startMidY: m.midY
+    };
+    suppressClicksFor(450);
+  }
+  function rebaseTouchPinch() {
+    var t = state.touch;
+    if (!t.pinch || t.points.size < 2) return;
+    var m = touchMetrics2D();
+    t.pinch = {
+      startDist: Math.max(1, m.dist),
+      startZoom: state.view.zoom,
+      startPanX: state.view.panX,
+      startPanY: state.view.panY,
+      startMidX: m.midX,
+      startMidY: m.midY
+    };
+  }
+  function onTouchDownCapture(e) {
+    if (e.pointerType !== 'touch') return;
+    if (state.viewMode !== '2d' || state.workspace.open) return;
+    if (isTouchExcludedTarget(e.target)) return;
+    var t = state.touch;
+    t.points.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
+    if (t.points.size === 1) {
+      t.pinch = null;
+      t.singlePan = null;
+      t.longFired = false;
+      t.suppressDrag = false;
+      t.pinchSession = false;
+      clearTouchLongPress();
+      var card = e.target.closest ? e.target.closest('.node-card') : null;
+      if (card) {
+        var id = card.dataset.id;
+        var pointerId = e.pointerId;
+        var sx = e.clientX, sy = e.clientY;
+        t.longTimer = setTimeout(function () {
+          t.longTimer = null;
+          if (t.points.size !== 1 || t.pinch || t.suppressDrag) return;
+          var p = t.points.get(pointerId);
+          if (!p) return;
+          if (Math.sqrt((p.x - sx) * (p.x - sx) + (p.y - sy) * (p.y - sy)) > 10) return;
+          if (!M.findNode(state.doc, id)) return;
+          t.longFired = true;
+          t.suppressDrag = true;
+          t.menuGuardUntil = Date.now() + 800;
+          cancelTouchDragState();
+          suppressClicksFor(500);
+          openContextMenu(id, p.x, p.y);
+        }, 600);
+      }
+    } else if (t.points.size === 2) {
+      startTouchPinch();
+      try { e.preventDefault(); } catch (_) { /* ignore */ }
+    } else if (t.points.size > 2) {
+      rebaseTouchPinch();
+    }
+  }
+  function onTouchMoveCapture(e) {
+    if (e.pointerType !== 'touch') return;
+    var t = state.touch;
+    if (!t.points.has(e.pointerId)) return;
+    var p = t.points.get(e.pointerId);
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (t.longTimer || t.longFired) {
+      var movedFar = Math.sqrt((p.x - p.startX) * (p.x - p.startX) + (p.y - p.startY) * (p.y - p.startY)) > 10;
+      if (t.longTimer && movedFar) clearTouchLongPress();
+      if (t.longFired && movedFar) {
+        t.longFired = false;
+        t.suppressDrag = true;
+        closeContextMenu();
+        suppressClicksFor(300);
+      }
+    }
+    if (t.pinch) {
+      if (t.points.size < 2) return;
+      var m = touchMetrics2D();
+      if (t.pinch.startDist < 2) return;
+      var newZoom = Math.max(0.35, Math.min(2.5, t.pinch.startZoom * (m.dist / t.pinch.startDist)));
+      var ratio = newZoom / t.pinch.startZoom;
+      state.view.zoom = newZoom;
+      state.view.panX = m.midX - (t.pinch.startMidX - t.pinch.startPanX) * ratio;
+      state.view.panY = m.midY - (t.pinch.startMidY - t.pinch.startPanY) * ratio;
+      applyTransform();
+      try { e.preventDefault(); } catch (_) { /* ignore */ }
+      return;
+    }
+    if (t.singlePan && t.singlePan.pointerId === e.pointerId) {
+      var dx = e.clientX - t.singlePan.lastX;
+      var dy = e.clientY - t.singlePan.lastY;
+      t.singlePan.lastX = e.clientX;
+      t.singlePan.lastY = e.clientY;
+      state.view.panX += dx;
+      state.view.panY += dy;
+      applyTransform();
+      try { e.preventDefault(); } catch (_) { /* ignore */ }
+    }
+  }
+  function onTouchEndCapture(e) {
+    if (e.pointerType !== 'touch') return;
+    var t = state.touch;
+    if (!t.points.has(e.pointerId)) return;
+    t.points.delete(e.pointerId);
+    clearTouchLongPress();
+    if (t.pinch) {
+      if (t.points.size >= 2) {
+        rebaseTouchPinch();
+      } else {
+        t.pinch = null;
+        if (t.points.size === 1 && e.type !== 'pointercancel') {
+          var rem = Array.from(t.points.entries())[0];
+          t.singlePan = { pointerId: rem[0], lastX: rem[1].x, lastY: rem[1].y };
+        } else {
+          t.singlePan = null;
+        }
+        suppressClicksFor(400);
+      }
+    }
+    if (t.points.size === 0) {
+      var wasPinch = t.pinchSession;
+      t.pinch = null;
+      t.singlePan = null;
+      t.pinchSession = false;
+      if (wasPinch) suppressClicksFor(400);
+      if (t.longFired) {
+        t.longFired = false;
+        if (e.type === 'pointercancel') {
+          closeContextMenu();
+          t.suppressDrag = true;
+        }
+        t.longReleaseGuardUntil = Date.now() + 180;
+        suppressClicksFor(400);
+      }
+      t.suppressDrag = false;
+    }
+  }
+  function resetTouchState() {
+    var t = state.touch;
+    clearTouchLongPress();
+    if (t.suppressTimer) { clearTimeout(t.suppressTimer); t.suppressTimer = null; }
+    t.points.clear();
+    t.pinch = null;
+    t.singlePan = null;
+    t.longFired = false;
+    t.suppressDrag = false;
+    t.pinchSession = false;
+    t.menuGuardUntil = 0;
+    t.longReleaseGuardUntil = 0;
+    state.suppressClick = false;
+  }
+
   function onProcessPointerDown(e) {
+    if (e.pointerType === 'touch' && (state.touch.pinch || state.touch.suppressDrag || state.touch.points.size > 1)) return;
     var card = e.target && e.target.closest ? e.target.closest('.process-card') : null;
     if (!card) return;
     if (e.button !== 0) return;
@@ -1683,7 +1926,7 @@
     var pos = processDisplayPosition(proc);
     state.processDrag = { id: id, card: card, startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y, moved: false };
     try { card.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    e.preventDefault();
+    if (e.pointerType !== 'touch') e.preventDefault();
     e.stopPropagation();
   }
 
@@ -3359,6 +3602,8 @@
 
   function switchView(mode) {
     if (mode !== '2d' && mode !== '3d') return;
+    resetTouchState();
+    cancelTouchDragState();
     if (state.spatialEdit.dragging && state.view3d.controller) {
       try { state.view3d.controller.cancelDrag(); } catch (e) { /* ignore */ }
     }
@@ -6366,6 +6611,7 @@
 
   /* ---------------- drag / pan / zoom ---------------- */
   function onNodePointerDown(e) {
+    if (e.pointerType === 'touch' && (state.touch.pinch || state.touch.suppressDrag || state.touch.points.size > 1)) return;
     var card = e.target.closest('.node-card');
     if (!card) return;
     if (e.button !== 0) return;
@@ -6387,14 +6633,14 @@
       if (cards.length > 1) {
         state.drag = { multi: true, ids: selected, cards: cards, orig: orig, startX: e.clientX, startY: e.clientY, moved: false, card: card };
         try { card.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-        e.preventDefault();
+        if (e.pointerType !== 'touch') e.preventDefault();
         return;
       }
     }
     var pos = nodeCenter(id);
     state.drag = { id: id, card: card, startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y, moved: false, targetId: null };
     try { card.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    e.preventDefault();
+    if (e.pointerType !== 'touch') e.preventDefault();
   }
 
   function updateDropTarget(drag, clientX, clientY) {
@@ -6418,6 +6664,11 @@
   }
 
   function onWindowPointerMove(e) {
+    if (e.pointerType === 'touch') {
+      if (state.touch.pinch) return;
+      if (state.touch.pinchSession && state.touch.singlePan) return;
+      if (state.touch.longFired) return;
+    }
     if (state.processDrag) {
       var pd = state.processDrag;
       var pdx = (e.clientX - pd.startX) / state.view.zoom;
@@ -6487,6 +6738,9 @@
   }
 
   function onWindowPointerUp(e) {
+    if (e.pointerType === 'touch') {
+      if (state.touch.pinch || state.touch.pinchSession || state.touch.longFired) return;
+    }
     if (state.processDrag) {
       var pd = state.processDrag;
       state.processDrag = null;
@@ -6566,6 +6820,7 @@
       var p = state.pan;
       state.pan = null;
       $('canvasWrap').classList.remove('panning');
+      if (e.pointerType === 'touch' && p.moved) suppressClicksFor(120);
       if (!p.moved && p.background) {
         clearNodeSelection();
         renderAll();
@@ -6599,6 +6854,7 @@
   }
 
   function onCanvasPointerDown(e) {
+    if (e.pointerType === 'touch' && (state.touch.pinch || state.touch.suppressDrag || state.touch.points.size > 1)) return;
     if (e.target.closest('.node-card')) return;
     if (e.target.closest('.process-card')) return;
     if (e.target.closest('#contextMenu') || e.target.closest('#emptyState') || e.target.closest('#selectionBar')) return;
@@ -6611,7 +6867,7 @@
       state.marquee = { startX: e.clientX, startY: e.clientY, moved: false };
       $('marqueeBox').hidden = true;
       try { $('canvasWrap').setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      e.preventDefault();
+      if (e.pointerType !== 'touch') e.preventDefault();
       return;
     }
     state.pan = {
@@ -6621,7 +6877,7 @@
     };
     $('canvasWrap').classList.add('panning');
     try { $('canvasWrap').setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    e.preventDefault();
+    if (e.pointerType !== 'touch') e.preventDefault();
   }
 
   function onCanvasWheel(e) {
@@ -7418,12 +7674,17 @@
       var card = e.target.closest('.node-card');
       if (!card) return;
       e.preventDefault();
+      if (state.touch.points.size > 0) return; // touch long-press menu is driven by our timer
       openContextMenu(card.dataset.id, e.clientX, e.clientY);
     });
     $('nodesLayer').addEventListener('pointerdown', onNodePointerDown);
     window.addEventListener('pointermove', onWindowPointerMove);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
+    $('canvasWrap').addEventListener('pointerdown', onTouchDownCapture, true);
+    window.addEventListener('pointermove', onTouchMoveCapture, true);
+    window.addEventListener('pointerup', onTouchEndCapture, true);
+    window.addEventListener('pointercancel', onTouchEndCapture, true);
     $('canvasWrap').addEventListener('pointerdown', onCanvasPointerDown);
     $('canvasWrap').addEventListener('wheel', onCanvasWheel, { passive: false });
     $('btnRelModalSave').addEventListener('click', saveRelationModal);
@@ -7441,6 +7702,14 @@
       renderAll();
     });
     document.addEventListener('click', function (e) {
+      if (state.touch.longReleaseGuardUntil && Date.now() < state.touch.longReleaseGuardUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      }
+    }, true);
+    document.addEventListener('click', function (e) {
+      if (state.touch.menuGuardUntil && Date.now() < state.touch.menuGuardUntil) return;
       if (!e.target.closest('#contextMenu')) closeContextMenu();
     });
     // Right-click is part of the app's own interactions (2D node menu, 3D orbit/pan).
@@ -7660,6 +7929,17 @@
     saveMapModal: saveMapModal,
     closeMapModal: closeMapModal,
     confirmDeleteActiveMap: confirmDeleteActiveMap,
+    getTouchInfo: function () {
+      return {
+        activePoints: state.touch.points.size,
+        pinch: !!state.touch.pinch,
+        pinchSession: state.touch.pinchSession,
+        singlePan: !!state.touch.singlePan,
+        longFired: state.touch.longFired,
+        suppressDrag: state.touch.suppressDrag,
+        suppressClick: state.suppressClick
+      };
+    },
     // Phase 3
     SL: SL,
     SS: SS,

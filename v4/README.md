@@ -717,3 +717,17 @@ Phase 5A 只改前端（`v4/web/` 与 `v4/tests/`、截图、文档），不改�
 - 搜索框常驻；新增 `#sidebarTabs` 标签：节点 / 关系 / 路径 / 过程 / 索引 / 性能 / 空间（仅 3D）。一次只显示一个模块面板，其余 `hidden`，不再全部堆叠。
 - 2D 选中节点自动切「节点」；进入 3D 自动切「空间」；点击顶栏「过程」切「过程」；索引/性能/关系/路径用标签切换；3D 中选择过程会切「过程」。
 - 面板 id/内容/事件保持不变，渲染仍更新隐藏面板；点击节点/关系创建等交互不变。旧 smoke 的 `clickSel` 会先打开目标所属标签再点击（测试辅助）。
+
+---
+
+## 16. Phase 7：触屏操控恢复（2D 双指缩放/平移 + 3D 触屏 + 长按菜单）
+
+详见 `docs/V4-TOUCH-NOTES.md`。
+
+- **CSS**：`#canvasWrap`、`#canvasInner/#nodesLayer/#processLayer/#edges`、节点/过程卡片、`#spatialWrap/#scene3d/#labels3d` 及 3D 标签设置 `touch-action:none`、`-webkit-touch-callout:none`、`user-select:none`；侧栏/模态/菜单/输入控件不禁用触屏滚动；既有 cursor/`#wsCanvas` 规则不变。
+- **2D 触屏（Pointer Events `pointerType==='touch'`）**：单指拖空白 pan；单指拖节点/过程沿用原提交/撤销/保存规则（多选整组移动、单选改父级不变）；双指捏合以两指中点缩放（0.35–2.5）并同时平移（`pan = newMid - (startMid - startPan) * ratio`），开始即取消当前拖动/pan/marquee 并恢复卡片视觉，后续手指不误触；抬起一指后剩余手指可继续平移且不跳变；捏合/平移不 dirty、不写 doc、无撤销；tap 节点选中/空白清除；长按节点约 600ms 打开右键菜单（移动/抬起/取消取消；释放不误触菜单项）；按钮/输入框/下拉框/选择条/菜单不被画布捕获。
+- **3D 触屏**：浏览模式单指 orbit（沿用左键 yaw/pitch 路径），阈值内轻点仍选节点/过程/截面；双指捏合缩放 `cameraState.radius`（2.5–90）并可同时平移 target，开始即取消 browse `drag`/编辑 `editDrag`（取消不提交），不写 `nodePositions`/`researchSections`、不 dirty、不改 active map；抬起一指不跳变；WebGL 降级不绑定 3D 指针、不报错；pinch 仅 `updateCamera()` 按需 render，不重建场景。
+- **只读**：触屏仅允许视图导航与选择，不能拖动节点/过程或写入 3D 编辑。
+- **文件**：修改 `v4/web/app.js`、`v4/web/spatial3d.js`、`v4/web/styles.css`、`v4/web/index.html`（帮助触屏说明）、`v4/README.md`；新增 `v4/tests/phase7-touch-smoke.js`、`docs/V4-TOUCH-NOTES.md`；未改 `model.js`、`server.js`、`spatial-edit.js`、OneNote connector、旧 v3、启动器。
+- **测试**：`phase7-touch-smoke.js` 使用 CDP `Input.dispatchTouchEvent` 真实触摸 + `pointerType==='touch'` 日志验证上述 2D/3D/长按/只读/降级项（0 console.error/异常/外网，临时 data/端口/profile）；v4 全部 21 个 Node 测试、旧 v3 23 测试、全部旧浏览器 smoke（browser/phase2/phase3/phase4/context-menu/phase5a–5e/phase6）回归通过；真实 `data/v4` 与旧 v3 哈希前后一致。
+- **限制**：无 2D 双指旋转、无 3D 双指旋转 orbit、无触屏惯性/双击缩放/长按空白菜单、无笔压感；3D 编辑工具触屏仅保证不乱/不误提交；未在真实触摸屏设备人工实测（以无头 Edge CDP 真实 touch 验证）。

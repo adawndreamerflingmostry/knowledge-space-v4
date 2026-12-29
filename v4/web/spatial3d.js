@@ -91,6 +91,10 @@
     var editRafPending = false;
     var pendingPointerEvent = null;
     var lastDragEndAt = 0;
+    var touchPoints3d = new Map();
+    var touchPinch3d = null;
+    var touchSession3d = false;
+    var touchSuppressTapUntil = 0;
 
     function fallback(reason) {
       available = false;
@@ -1850,9 +1854,139 @@
       canvas.style.cursor = cursor;
     }
 
+    /* ---------------- Phase 7: 3D touch gestures ---------------- */
+    function is3dTouchExcluded(target) {
+      return !!(target && target.closest && target.closest('button,input,select,textarea,a,label,#editToolbar,#editHud,#sp3QuickMapBar,#sp3MapEmpty,.edit-toolbar,.edit-hud,.sp3-quick-map,.sp3-map-empty'));
+    }
+    function touchMetrics3d() {
+      var entries = Array.from(touchPoints3d.entries()).slice(0, 2);
+      var a = entries[0][1], b = entries[1][1];
+      return {
+        dist: Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)),
+        midX: (a.x + b.x) / 2,
+        midY: (a.y + b.y) / 2
+      };
+    }
+    function resetTouch3d() {
+      touchPoints3d.clear();
+      touchPinch3d = null;
+      touchSession3d = false;
+      touchSuppressTapUntil = 0;
+    }
+    function cancelTouch3dInteractions() {
+      drag = null;
+      canvas.style.cursor = '';
+      if (editDrag) { try { cancelDrag(); } catch (e) { /* ignore */ } }
+    }
+    function startTouchPinch3d() {
+      cancelTouch3dInteractions();
+      var m = touchMetrics3d();
+      if (m.dist < 8) { touchPinch3d = null; return; }
+      touchSession3d = true;
+      touchSuppressTapUntil = Date.now() + 600;
+      lastDragEndAt = Date.now() + 250;
+      touchPinch3d = {
+        startDist: m.dist,
+        startRadius: cameraState.radius,
+        lastMidX: m.midX,
+        lastMidY: m.midY
+      };
+    }
+    function rebaseTouchPinch3d() {
+      if (!touchPinch3d || touchPoints3d.size < 2) return;
+      var m = touchMetrics3d();
+      touchPinch3d = {
+        startDist: Math.max(1, m.dist),
+        startRadius: cameraState.radius,
+        lastMidX: m.midX,
+        lastMidY: m.midY
+      };
+    }
+    function updateTouchPinch3d() {
+      if (!touchPinch3d || touchPoints3d.size < 2) return;
+      var m = touchMetrics3d();
+      var scale = m.dist / Math.max(1, touchPinch3d.startDist);
+      cameraState.radius = clamp(touchPinch3d.startRadius / scale, 2.5, 90);
+      var dx = m.midX - touchPinch3d.lastMidX;
+      var dy = m.midY - touchPinch3d.lastMidY;
+      if (dx || dy) {
+        var right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+        var up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+        var k = cameraState.radius * 0.0016;
+        cameraState.target.addScaledVector(right, -dx * k);
+        cameraState.target.addScaledVector(up, dy * k);
+        touchPinch3d.lastMidX = m.midX;
+        touchPinch3d.lastMidY = m.midY;
+      }
+      updateCamera();
+    }
+    function on3dTouchDown(e) {
+      if (e.pointerType !== 'touch' || !active || !available) return;
+      if (!canvas || !canvas.parentElement || !canvas.parentElement.contains(e.target)) return;
+      if (is3dTouchExcluded(e.target)) return;
+      touchPoints3d.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints3d.size === 1) {
+        touchPinch3d = null;
+        touchSession3d = false;
+        touchSuppressTapUntil = 0;
+      } else if (touchPoints3d.size === 2) {
+        startTouchPinch3d();
+        try { e.preventDefault(); } catch (_) { /* ignore */ }
+      } else if (touchPoints3d.size > 2) {
+        rebaseTouchPinch3d();
+      }
+    }
+    function on3dTouchMove(e) {
+      if (e.pointerType !== 'touch') return;
+      if (!touchPoints3d.has(e.pointerId)) return;
+      var p = touchPoints3d.get(e.pointerId);
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (touchPinch3d || touchPoints3d.size >= 2) {
+        if (!touchPinch3d && touchPoints3d.size >= 2) startTouchPinch3d();
+        if (touchPinch3d) {
+          updateTouchPinch3d();
+          try { e.preventDefault(); } catch (_) { /* ignore */ }
+        }
+      }
+    }
+    function on3dTouchEnd(e) {
+      if (e.pointerType !== 'touch') return;
+      if (!touchPoints3d.has(e.pointerId)) return;
+      var hadPinch = !!touchPinch3d;
+      touchPoints3d.delete(e.pointerId);
+      if (touchPinch3d) {
+        if (touchPoints3d.size >= 2) {
+          rebaseTouchPinch3d();
+        } else {
+          touchPinch3d = null;
+          if (touchPoints3d.size === 1) {
+            touchSuppressTapUntil = Date.now() + 500;
+            lastDragEndAt = Date.now() + 250;
+          }
+        }
+      }
+      if (touchPoints3d.size === 0) {
+        if (touchSession3d || hadPinch) {
+          touchSuppressTapUntil = Date.now() + 400;
+          lastDragEndAt = Date.now() + 250;
+        }
+        touchSession3d = false;
+        touchPinch3d = null;
+      }
+    }
+
     function bindPointer() {
       canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      window.addEventListener('pointerdown', on3dTouchDown, true);
+      window.addEventListener('pointermove', on3dTouchMove, true);
+      window.addEventListener('pointerup', on3dTouchEnd, true);
+      window.addEventListener('pointercancel', on3dTouchEnd, true);
       canvas.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch' && (touchPoints3d.size > 1 || touchPinch3d || touchSession3d)) {
+          e.preventDefault();
+          return;
+        }
         if (editDrag) return;
         var edit = editState || {};
         var tool = edit.tool || 'browse';
@@ -1896,6 +2030,7 @@
       });
       canvas.addEventListener('pointermove', function (e) {
         lastPointer = { clientX: e.clientX, clientY: e.clientY };
+        if (e.pointerType === 'touch' && (touchPinch3d || touchSession3d)) return;
         if (editDrag) return;
         if (!drag) {
           updateHoverCursor(e);
@@ -1918,7 +2053,8 @@
       });
       function endDrag(e) {
         if (!drag) return;
-        var wasClick = drag.moved < 5 && drag.mode === 'rotate' && e.button === 0;
+        var touchTapOk = !(e.pointerType === 'touch' && Date.now() < touchSuppressTapUntil);
+        var wasClick = drag.moved < 5 && drag.mode === 'rotate' && (e.button === 0 || e.pointerType === 'touch') && touchTapOk;
         drag = null;
         canvas.style.cursor = '';
         if (wasClick) {
@@ -2003,6 +2139,7 @@
     var lastActiveTiming = null;
     function setActive(v) {
       active = !!v;
+      if (!active) resetTouch3d();
       if (active) needsRender = true;
       if (active && available) {
         var ta0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();

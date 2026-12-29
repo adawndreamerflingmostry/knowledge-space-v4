@@ -104,6 +104,13 @@ button { cursor: pointer; }
   background-size: 24px 24px;
   outline: none;
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#canvasInner, #nodesLayer, #processLayer, #edges, #canvasWrap .node-card, #canvasWrap .process-card {
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 #canvasWrap.panning { cursor: grabbing; }
 #canvasInner { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
@@ -325,9 +332,11 @@ body.view-3d .only-2d { display: none !important; }
 #spatialWrap {
   position: relative; flex: 1; min-width: 0; overflow: hidden;
   background: #070b16; user-select: none; outline: none;
+  -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none;
 }
-#scene3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-#labels3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#scene3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; -webkit-touch-callout: none; }
+#labels3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; touch-action: none; }
+#labels3d .node-label3d, #labels3d .section-label3d, #labels3d .process-label3d { touch-action: none; -webkit-touch-callout: none; }
 #webglFallback {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   padding: 24px; text-align: center; color: #fde68a; font-size: 14px; line-height: 1.7;
